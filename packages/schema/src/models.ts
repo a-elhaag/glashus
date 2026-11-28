@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi"
+import { MAX_EXPORT_FILES, MAX_RESTORE_BYTES } from "./constants.js"
 
 export const ErrorDetailSchema = z
   .object({
@@ -476,6 +477,26 @@ export const ExportManifestResponseSchema = z
     aiReadCount: z.number().int().nonnegative(),
   })
   .openapi("ExportManifestResponse")
+
+export const SafeExportRequestSchema = z.object({
+  fileIds: z.array(z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/)).min(1).max(MAX_EXPORT_FILES),
+}).openapi("SafeExportRequest")
+
+export const SafeExportResponseSchema = z.object({
+  exportId: z.string().min(1),
+  documents: z.array(z.object({ label: z.string(), text: z.string() })),
+  maskedCount: z.number().int().nonnegative(),
+}).openapi("SafeExportResponse")
+
+export const RestoreExportRequestSchema = z.object({
+  exportId: z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/),
+  text: z.string().min(1).max(MAX_RESTORE_BYTES),
+}).openapi("RestoreExportRequest")
+
+export const RestoreExportResponseSchema = z.object({
+  text: z.string(),
+  restoredCount: z.number().int().nonnegative(),
+}).openapi("RestoreExportResponse")
 
 export const RequestUploadUrlRequestSchema = z
   .object({
