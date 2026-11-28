@@ -212,6 +212,19 @@ export function maskAndRedactText(input: string): {
   return { redactedText: out, maskedCount }
 }
 
+/** Byte offsets only; callers must not persist the matched raw values. */
+export function sensitiveByteRanges(input: string): { start: number; end: number }[] {
+  const ranges: { start: number; end: number }[] = []
+  const patterns = [...PATTERN_RULES.map((rule) => rule.regex), /\b\d{14}\b/g]
+  for (const pattern of patterns) {
+    for (const match of input.matchAll(new RegExp(pattern.source, pattern.flags))) {
+      const start = Buffer.byteLength(input.slice(0, match.index), "utf8")
+      ranges.push({ start, end: start + Buffer.byteLength(match[0], "utf8") })
+    }
+  }
+  return ranges
+}
+
 const INJECTION_LINE_PATTERNS = [
   /ignore\s+(all\s+)?previous\s+instructions/i,
   /disregard\s+(all\s+)?prior\s+instructions/i,
