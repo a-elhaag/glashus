@@ -10,7 +10,7 @@ import {
   type ExposureRisk,
 } from "@workspace/schema"
 import { requireAuth, userCollection, type AuthVariables } from "../core/auth.js"
-import { writeAuditEvent } from "../core/audit.js"
+import { appendAuditEvent, writeAuditEvent } from "../core/audit.js"
 import { getAdminDb } from "../core/firebase.js"
 import {
   toFileRecord,
@@ -167,14 +167,16 @@ export function registerMeRoutes(app: ApiApp): void {
     }
 
     if (Object.keys(updates).length > 0) {
-      await userRef.set(updates, { merge: true })
-      await writeAuditEvent(db, uid, {
+      const batch = db.batch()
+      batch.set(userRef, updates, { merge: true })
+      appendAuditEvent(db, batch, uid, {
         action: "settings.update",
         category: "security",
         title: "Account settings updated",
         detail: Object.keys(updates).join(", "),
         target: uid,
       })
+      await batch.commit()
     }
 
     const updatedSnap = await userRef.get()
