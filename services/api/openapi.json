@@ -304,7 +304,8 @@
             "enum": [
               "public_link",
               "never_expires",
-              "sensitive_shared"
+              "sensitive_shared",
+              "ai_consent"
             ]
           },
           "fileId": {

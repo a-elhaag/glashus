@@ -1495,7 +1495,7 @@ export interface components {
         ExposureRisk: {
             id: string;
             /** @enum {string} */
-            kind: "public_link" | "never_expires" | "sensitive_shared";
+            kind: "public_link" | "never_expires" | "sensitive_shared" | "ai_consent";
             fileId: string | null;
             shareId: string | null;
             title: string;
