@@ -5,14 +5,10 @@ import type { components } from "@workspace/sdk"
 import { useAuth } from "@/components/providers"
 import { glashusApi } from "@/lib/api"
 
-export type MeData = components["schemas"]["MeResponse"]
-export type ExposureSummaryData = components["schemas"]["ExposureSummaryResponse"]
-export type FolderData = components["schemas"]["Folder"]
 export type FileData = components["schemas"]["FileRecord"]
 export type FindingData = components["schemas"]["Finding"]
 export type ShareData = components["schemas"]["ShareRecord"]
 export type AuditEventData = components["schemas"]["AuditEvent"]
-export type AiLogData = components["schemas"]["AiLogListResponse"]
 export type CanaryListData = components["schemas"]["CanaryListResponse"]
 
 export function unwrapApi<T>(res: {
