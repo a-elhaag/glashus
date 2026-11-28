@@ -1536,6 +1536,25 @@
               "string",
               "null"
             ]
+          },
+          "confirmationFolders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            },
+            "default": []
           }
         },
         "required": [
@@ -1587,7 +1606,17 @@
               "string",
               "null"
             ],
+            "minLength": 1,
             "default": null
+          },
+          "confirmedFolderIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "maxItems": 6,
+            "default": []
           }
         },
         "required": [
