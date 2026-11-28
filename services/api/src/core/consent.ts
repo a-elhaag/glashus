@@ -86,3 +86,45 @@ export function planAiRead(input: {
   }
   return { candidates, blockedReason: null, confirmationFolders: [] }
 }
+
+/** Prepared metadata contains no file contents. It can only be staged after
+ * the final policy check approves the entire scope. */
+export type PendingAiRead = {
+  fileId: string
+  folderId: string
+  fileName: string
+  maskedCount: number
+  sentChars: number
+}
+
+export function stageAuthorizedAiReads(
+  plan: ReturnType<typeof planAiRead>,
+  pending: PendingAiRead[],
+  stage: (read: PendingAiRead, folder: Folder, mode: "ask" | "allow") => void
+): boolean {
+  if (
+    plan.blockedReason ||
+    pending.length === 0 ||
+    plan.candidates.length !== pending.length
+  )
+    return false
+  const approved = new Map(
+    plan.candidates.map((candidate) => [candidate.file.id, candidate])
+  )
+  if (
+    approved.size !== pending.length ||
+    new Set(pending.map((read) => read.fileId)).size !== pending.length
+  )
+    return false
+  if (
+    pending.some(
+      (read) => approved.get(read.fileId)?.folder.id !== read.folderId
+    )
+  )
+    return false
+  for (const read of pending) {
+    const candidate = approved.get(read.fileId)!
+    stage(read, candidate.folder, candidate.mode)
+  }
+  return true
+}

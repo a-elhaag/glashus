@@ -23,7 +23,11 @@ import {
 } from "@workspace/schema"
 import { assertOwnership, requireAuth, userCollection } from "../core/auth.js"
 import { appendAuditEvent, writeAuditEvent } from "../core/audit.js"
-import { planAiRead } from "../core/consent.js"
+import {
+  planAiRead,
+  stageAuthorizedAiReads,
+  type PendingAiRead,
+} from "../core/consent.js"
 import { getAdminDb } from "../core/firebase.js"
 import {
   maskAndRedactText,
@@ -505,13 +509,11 @@ export function registerAiRoutes(app: ApiApp): void {
     }
 
     const contexts: Array<{ fileId: string; fileName: string; text: string }> = []
+    const pendingReads: PendingAiRead[] = []
     const citations: AskCitation[] = []
     let totalMasked = 0
     let totalIgnored = 0
-    const now = new Date().toISOString()
-    const month = now.slice(0, 7)
-
-    for (const { file, folder, mode: consentMode } of plan.candidates) {
+    for (const { file, folder } of plan.candidates) {
       try {
         const { sample } = await readCleanSample(uid, file.id, 32 * 1024)
         const rawText = sample.toString("utf8")
@@ -523,24 +525,12 @@ export function registerAiRoutes(app: ApiApp): void {
 
         const folderName = folder.name
 
-        await db.collection("aiLog").doc(uid).collection("reads").add({
+        pendingReads.push({
           fileId: file.id,
           fileName: file.name,
-          folderName,
-          consentMode,
-          purpose: "Ask files",
-          sentSummary: `${Math.min(redactedText.length, 3500)} chars · ${maskedCount} value(s) masked`,
+          folderId: folder.id,
           maskedCount,
-          model: "gemini-2.5-flash",
-          time: now,
-        })
-
-        await writeAuditEvent(db, uid, {
-          action: "ai.read",
-          category: "ai",
-          title: `AI read ${file.name}`,
-          detail: `Ask my files · ${maskedCount} value(s) masked`,
-          target: file.id,
+          sentChars: Math.min(redactedText.length, 3500),
         })
 
         contexts.push({ fileId: file.id, fileName: file.name, text: redactedText })
@@ -562,47 +552,64 @@ export function registerAiRoutes(app: ApiApp): void {
       }
     }
 
-    if (contexts.length > 0) {
-      await db
-        .collection("usage")
-        .doc(uid)
-        .collection("months")
-        .doc(month)
-        .set({ aiReads: FieldValue.increment(contexts.length) }, { merge: true })
-    }
-
     // Consent may change while content is being prepared. Re-read the account,
     // file locations and folder permissions before sending anything to Vertex.
     if (contexts.length > 0) {
-      const approved = new Map(
-        plan.candidates.map(({ file, folder }) => [file.id, folder.id])
-      )
       const folderIds = [
-        ...new Set(contexts.map((ctx) => approved.get(ctx.fileId)!)),
+        ...new Set(pendingReads.map((read) => read.folderId)),
       ]
-      const [currentUser, currentFiles, currentFolders] = await Promise.all([
-        db.collection("users").doc(uid).get(),
-        Promise.all(contexts.map((ctx) =>
-          userCollection(db, uid, "files").doc(ctx.fileId).get()
-        )),
-        Promise.all(folderIds.map((id) =>
-          userCollection(db, uid, "folders").doc(id).get()
-        )),
-      ])
-      const currentPlan = planAiRead({
-        accountMode: currentUser.data()?.aiMode,
-        files: currentFiles.flatMap((doc) =>
-          doc.exists ? [toFileRecord(doc.id, doc.data()!)] : []
-        ),
-        folders: currentFolders.flatMap((doc) =>
-          doc.exists ? [toFolder(doc.id, doc.data()!)] : []
-        ),
-        folderId,
-        confirmedFolderIds,
+      // Recheck and commit all three telemetry records in one transaction. A
+      // denied or retried transaction cannot leave partial AI-read records.
+      const committed = await db.runTransaction(async (tx) => {
+        const [currentUser, currentFiles, currentFolders] = await Promise.all([
+          tx.get(db.collection("users").doc(uid)),
+          Promise.all(
+            pendingReads.map((read) => tx.get(userCollection(db, uid, "files").doc(read.fileId)))
+          ),
+          Promise.all(
+            folderIds.map((id) => tx.get(userCollection(db, uid, "folders").doc(id)))
+          ),
+        ])
+        const currentPlan = planAiRead({
+          accountMode: currentUser.data()?.aiMode,
+          files: currentFiles.flatMap((doc) =>
+            doc.exists ? [toFileRecord(doc.id, doc.data()!)] : []
+          ),
+          folders: currentFolders.flatMap((doc) =>
+            doc.exists ? [toFolder(doc.id, doc.data()!)] : []
+          ),
+          folderId,
+          confirmedFolderIds,
+        })
+        const now = new Date().toISOString()
+        const staged = stageAuthorizedAiReads(currentPlan, pendingReads, (read, folder, mode) => {
+          const ref = db.collection("aiLog").doc(uid).collection("reads").doc()
+          tx.create(ref, {
+            fileId: read.fileId,
+            fileName: read.fileName,
+            folderName: folder.name,
+            consentMode: mode,
+            purpose: "Ask files",
+            sentSummary: `${read.sentChars} chars · ${read.maskedCount} value(s) masked`,
+            maskedCount: read.maskedCount,
+            model: "gemini-2.5-flash",
+            time: now,
+          })
+          appendAuditEvent(db, tx, uid, {
+            action: "ai.read",
+            category: "ai",
+            title: `AI read ${read.fileName}`,
+            detail: `Ask my files · ${read.maskedCount} value(s) masked`,
+            target: read.fileId,
+          })
+        })
+        if (!staged) return false
+        tx.set(db.collection("usage").doc(uid).collection("months").doc(now.slice(0, 7)), {
+          aiReads: FieldValue.increment(pendingReads.length),
+        }, { merge: true })
+        return true
       })
-      const unchanged = currentPlan.candidates.length === contexts.length &&
-        currentPlan.candidates.every(({ file, folder }) => approved.get(file.id) === folder.id)
-      if (!unchanged || currentPlan.blockedReason) {
+      if (!committed) {
         return c.json(
           {
             answer: "",

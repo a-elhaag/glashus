@@ -6,7 +6,12 @@ import {
   type Folder,
 } from "@workspace/schema"
 import { app } from "../app.js"
-import { effectiveAiConsent, planAiRead } from "./consent.js"
+import {
+  effectiveAiConsent,
+  planAiRead,
+  stageAuthorizedAiReads,
+  type PendingAiRead,
+} from "./consent.js"
 
 const date = "2026-11-28T00:00:00.000Z"
 const folder: Folder = {
@@ -199,4 +204,69 @@ test("a newly restricted folder requires fresh approval on a subsequent plan", (
     after.confirmationFolders.map((item) => item.id),
     [folder.id]
   )
+})
+
+const pending: PendingAiRead = {
+  fileId: file.id,
+  folderId: folder.id,
+  fileName: file.name,
+  maskedCount: 2,
+  sentChars: 10,
+}
+
+test("final consent denial stages no AI logs, even if file content was already prepared", () => {
+  for (const input of [
+    { ...base, accountMode: "off" },
+    { ...base, folders: [{ ...folder, aiConsent: "ask" as const }] },
+    { ...base, folders: [{ ...folder, vault: true }] },
+    { ...base, files: [] },
+  ]) {
+    let staged = 0
+    assert.equal(
+      stageAuthorizedAiReads(planAiRead(input), [pending], () => {
+        staged++
+      }),
+      false
+    )
+    assert.equal(staged, 0)
+  }
+})
+
+test("a moved file or partially revoked scope stages no telemetry", () => {
+  const moved = { ...folder, id: "new-folder" }
+  const plan = planAiRead({
+    ...base,
+    folders: [folder, moved],
+    files: [{ ...file, folderId: moved.id }],
+  })
+  assert.equal(
+    stageAuthorizedAiReads(plan, [pending], () =>
+      assert.fail("Unexpected telemetry")
+    ),
+    false
+  )
+  assert.equal(
+    stageAuthorizedAiReads(
+      planAiRead(base),
+      [pending, { ...pending, fileId: "other" }],
+      () => assert.fail("Unexpected telemetry")
+    ),
+    false
+  )
+})
+
+test("an authorized final plan stages exactly one record per prepared file using final consent mode", () => {
+  const plan = planAiRead({
+    ...base,
+    folders: [{ ...folder, name: "Renamed", aiConsent: "ask" }],
+    confirmedFolderIds: [folder.id],
+  })
+  const records: unknown[] = []
+  assert.equal(
+    stageAuthorizedAiReads(plan, [pending], (read, approvedFolder, mode) =>
+      records.push({ read, name: approvedFolder.name, mode })
+    ),
+    true
+  )
+  assert.deepEqual(records, [{ read: pending, name: "Renamed", mode: "ask" }])
 })
