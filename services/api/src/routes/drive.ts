@@ -25,6 +25,7 @@ import {
 } from "@workspace/schema"
 import { requireAuth, userCollection } from "../core/auth.js"
 import {
+  appendAuditEvent,
   incrementMonthlyDownloadBytes,
   writeAuditEvent,
 } from "../core/audit.js"
@@ -485,14 +486,16 @@ export function registerDriveRoutes(app: ApiApp): void {
       createdAt: now,
       updatedAt: now,
     }
-    await ref.set(record)
-    await writeAuditEvent(db, uid, {
+    const batch = db.batch()
+    batch.set(ref, record)
+    appendAuditEvent(db, batch, uid, {
       action: "folder.create",
       category: "files",
       title: `Created folder ${body.name}`,
       detail: `AI consent: ${body.aiConsent}`,
       target: ref.id,
     })
+    await batch.commit()
     return c.json({ id: ref.id, ...record }, 201)
   })
 
@@ -550,15 +553,14 @@ export function registerDriveRoutes(app: ApiApp): void {
       batch.set(fileDoc.ref, { folderId: null }, { merge: true })
     }
     batch.delete(ref)
-    await batch.commit()
-
-    await writeAuditEvent(db, uid, {
+    appendAuditEvent(db, batch, uid, {
       action: "folder.delete",
       category: "files",
       title: `Deleted folder ${folderName}`,
       detail: `${filesSnap.size} item(s) moved to Drive root`,
       target: id,
     })
+    await batch.commit()
 
     return c.json({ ok: true as const }, 200)
   })
@@ -672,7 +674,16 @@ export function registerDriveRoutes(app: ApiApp): void {
       bytesUsed + inspected.size > FREE_STORAGE_QUOTA_BYTES
     ) {
       await deleteQuarantineObject(uid, id)
-      await fileRef.delete()
+      const batch = db.batch()
+      batch.delete(fileRef)
+      appendAuditEvent(db, batch, uid, {
+        action: "file.upload_rejected",
+        category: "security",
+        title: "Upload rejected",
+        detail: "Declared size or storage quota exceeded",
+        target: id,
+      })
+      await batch.commit()
       throw new HTTPException(400, {
         message: "Uploaded size exceeds the declared size or storage quota.",
       })
@@ -864,7 +875,7 @@ export function registerDriveRoutes(app: ApiApp): void {
       action: "file.delete",
       category: "files",
       title: `Permanently deleted ${name}`,
-      detail: "Removed encrypted storage object and metadata",
+      detail: "Removed storage object and metadata",
       target: id,
     })
 
@@ -921,6 +932,16 @@ export function registerDriveRoutes(app: ApiApp): void {
       isInline
     )
 
+    await writeAuditEvent(db, uid, {
+      action: isInline ? "file.preview" : "file.download",
+      category: "files",
+      title: isInline
+        ? `Preview requested for ${file.name}`
+        : `Download requested for ${file.name}`,
+      detail: "Temporary access URL issued",
+      target: id,
+    })
+
     return c.json(
       {
         fileId: id,
@@ -972,22 +993,34 @@ export function registerDriveRoutes(app: ApiApp): void {
       .doc(id)
       .collection("findings")
       .doc(findingId)
-    const findingSnap = await findingRef.get()
-    if (!findingSnap.exists || !findingSnap.data()) {
-      throw new HTTPException(404, { message: "Finding not found." })
-    }
-
-    await findingRef.set({ safe }, { merge: true })
-    const allFindings = await db
-      .collection("files")
-      .doc(id)
-      .collection("findings")
-      .get()
-    const activeCount = allFindings.docs.filter((d) => !d.data().safe).length
-    await fileRef.set(
-      { findingCount: activeCount, updatedAt: new Date().toISOString() },
-      { merge: true }
-    )
+    await db.runTransaction(async (tx) => {
+      const [currentFile, findingSnap, allFindings] = await Promise.all([
+        tx.get(fileRef),
+        tx.get(findingRef),
+        tx.get(findingRef.parent),
+      ])
+      if (!currentFile.exists || !findingSnap.exists || !findingSnap.data()) {
+        throw new HTTPException(404, { message: "File or finding not found." })
+      }
+      if (findingSnap.data()!.safe === safe) return
+      const activeCount = allFindings.docs.filter((d) =>
+        d.id === findingId ? !safe : !d.data().safe
+      ).length
+      tx.update(findingRef, { safe })
+      tx.update(fileRef, {
+        findingCount: activeCount,
+        updatedAt: new Date().toISOString(),
+      })
+      appendAuditEvent(db, tx, uid, {
+        action: "finding.update",
+        category: "security",
+        title: safe
+          ? "Marked sensitive finding as safe"
+          : "Reopened sensitive finding",
+        detail: `Finding ID: ${findingId}`,
+        target: id,
+      })
+    })
 
     const updated = await findingRef.get()
     return c.json(toFinding(findingId, updated.data()!), 200)

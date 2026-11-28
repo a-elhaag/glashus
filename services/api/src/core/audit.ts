@@ -1,40 +1,67 @@
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto"
-import type { Firestore } from "firebase-admin/firestore"
+import type {
+  Firestore,
+  Transaction,
+  WriteBatch,
+} from "firebase-admin/firestore"
 import { HTTPException } from "hono/http-exception"
-import { FREE_MONTHLY_DOWNLOAD_CAP_BYTES } from "@workspace/schema"
+import {
+  AuditEventSchema,
+  FREE_MONTHLY_DOWNLOAD_CAP_BYTES,
+  type AuditEvent,
+} from "@workspace/schema"
 
 export type AuditCategory = "files" | "sharing" | "ai" | "security"
+
+type AuditEventInput = {
+  action: string
+  category: AuditCategory
+  title: string
+  detail: string
+  target: string
+  actor?: string
+  device?: string | null
+  ip?: string | null
+}
+
+export function buildAuditEvent(
+  id: string,
+  uid: string,
+  event: AuditEventInput,
+  time = new Date().toISOString()
+): AuditEvent {
+  return AuditEventSchema.parse({
+    id,
+    action: event.action,
+    category: event.category,
+    title: event.title,
+    detail: event.detail,
+    target: event.target,
+    actor: event.actor ?? uid,
+    device: event.device ?? null,
+    ip: event.ip ?? null,
+    time,
+  })
+}
 
 export async function writeAuditEvent(
   db: Firestore,
   uid: string,
-  event: {
-    action: string
-    category: AuditCategory
-    title: string
-    detail: string
-    target: string
-    actor?: string
-    device?: string | null
-    ip?: string | null
-  }
+  event: AuditEventInput
 ): Promise<void> {
-  const now = new Date().toISOString()
-  await db
-    .collection("audit")
-    .doc(uid)
-    .collection("events")
-    .add({
-      action: event.action,
-      category: event.category,
-      title: event.title,
-      detail: event.detail,
-      target: event.target,
-      actor: event.actor ?? uid,
-      device: event.device ?? null,
-      ip: event.ip ?? null,
-      time: now,
-    })
+  const ref = db.collection("audit").doc(uid).collection("events").doc()
+  await ref.create(buildAuditEvent(ref.id, uid, event))
+}
+
+/** Commit metadata changes and their audit event together when both live in Firestore. */
+export function appendAuditEvent(
+  db: Firestore,
+  batch: WriteBatch | Transaction,
+  uid: string,
+  event: AuditEventInput
+): void {
+  const ref = db.collection("audit").doc(uid).collection("events").doc()
+  batch.create(ref, buildAuditEvent(ref.id, uid, event))
 }
 
 export async function incrementMonthlyDownloadBytes(
@@ -43,7 +70,11 @@ export async function incrementMonthlyDownloadBytes(
   bytes: number
 ): Promise<void> {
   const month = new Date().toISOString().slice(0, 7)
-  const ref = db.collection("usage").doc(ownerUid).collection("months").doc(month)
+  const ref = db
+    .collection("usage")
+    .doc(ownerUid)
+    .collection("months")
+    .doc(month)
 
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref)

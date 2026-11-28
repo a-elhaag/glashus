@@ -513,8 +513,8 @@ export function registerSharingRoutes(app: ApiApp): void {
     await writeAuditEvent(db, share.ownerUid, {
       action: "share.download",
       category: "sharing",
-      title: `Shared file downloaded: ${share.fileName}`,
-      detail: share.redacted ? "Redacted copy served" : "Original served",
+      title: `Shared file download requested: ${share.fileName}`,
+      detail: share.redacted ? "Redacted copy access URL issued" : "Original access URL issued",
       target: share.id,
       actor: "recipient",
     })

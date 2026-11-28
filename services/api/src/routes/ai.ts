@@ -6,6 +6,7 @@ import {
   AiLogListResponseSchema,
   AskFilesRequestSchema,
   AskFilesResponseSchema,
+  AuditEventSchema,
   AuditListResponseSchema,
   CanaryListResponseSchema,
   CanarySchema,
@@ -21,7 +22,7 @@ import {
   type CanaryTrigger,
 } from "@workspace/schema"
 import { assertOwnership, requireAuth, userCollection } from "../core/auth.js"
-import { writeAuditEvent } from "../core/audit.js"
+import { appendAuditEvent, writeAuditEvent } from "../core/audit.js"
 import { getAdminDb } from "../core/firebase.js"
 import {
   isTextInspectable,
@@ -251,29 +252,14 @@ export function registerAiRoutes(app: ApiApp): void {
   app.openapi(listAuditRoute, async (c) => {
     const uid = c.get("uid")
     const db = getAdminDb()
-    const snap = await db.collection("audit").doc(uid).collection("events").get()
+    const snap = await db
+      .collection("audit")
+      .doc(uid)
+      .collection("events")
+      .get()
     const events: AuditEvent[] = snap.docs
-      .map((doc) => {
-        const d = doc.data()
-        return {
-          id: doc.id,
-          action: String(d.action ?? "event"),
-          category:
-            d.category === "sharing" ||
-            d.category === "ai" ||
-            d.category === "security"
-              ? (d.category as "sharing" | "ai" | "security")
-              : ("files" as const),
-          title: String(d.title ?? d.action ?? "Activity"),
-          detail: String(d.detail ?? ""),
-          target: String(d.target ?? ""),
-          actor: String(d.actor ?? uid),
-          device: typeof d.device === "string" ? d.device : null,
-          ip: typeof d.ip === "string" ? d.ip : null,
-          time: String(d.time ?? new Date().toISOString()),
-        }
-      })
-      .sort((a, b) => b.time.localeCompare(a.time))
+      .map((doc) => AuditEventSchema.parse({ ...doc.data(), id: doc.id }))
+      .sort((a, b) => b.time.localeCompare(a.time) || a.id.localeCompare(b.id))
 
     return c.json({ events }, 200)
   })
@@ -406,7 +392,20 @@ export function registerAiRoutes(app: ApiApp): void {
     }
     if (body.channel !== undefined) updates.channel = body.channel
 
-    await ref.set(updates, { merge: true })
+    if (Object.keys(updates).length > 0) {
+      const batch = db.batch()
+      batch.set(ref, updates, { merge: true })
+      appendAuditEvent(db, batch, uid, {
+        action: "canary.update",
+        category: "security",
+        title: "Updated canary settings",
+        detail: Object.keys(updates)
+          .filter((key) => key !== "detail")
+          .join(", "),
+        target: id,
+      })
+      await batch.commit()
+    }
     const updated = await ref.get()
     return c.json(toCanary(id, updated.data()!), 200)
   })
