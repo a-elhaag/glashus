@@ -66,6 +66,7 @@ export default function DriveHomePage() {
         })
       )
       invalidateDrive()
+      await exposureQuery.refetch()
       showToast(`Resolved: ${title}`)
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not resolve risk")
@@ -79,11 +80,12 @@ export default function DriveHomePage() {
     user?.displayName ||
     user?.email?.split("@")[0] ||
     "there"
-  const score = exposureQuery.data?.score ?? 100
-  const publicLinks = exposureQuery.data?.publicLinks ?? 0
-  const sensitiveFindings = exposureQuery.data?.sensitiveFindings ?? 0
-  const armedCanaries = exposureQuery.data?.armedCanaries ?? 0
-  const risks = exposureQuery.data?.risks ?? []
+  const exposure = exposureQuery.isError ? undefined : exposureQuery.data
+  const score = exposure?.score
+  const publicLinks = exposure?.publicLinks
+  const sensitiveFindings = exposure?.sensitiveFindings
+  const armedCanaries = exposure?.armedCanaries
+  const risks = exposure?.risks ?? []
 
   const files = React.useMemo(() => filesQuery.data ?? [], [filesQuery.data])
   const filteredFiles = React.useMemo(() => {
@@ -102,9 +104,13 @@ export default function DriveHomePage() {
   }, [files, filter, search])
 
   const scoreLine =
-    risks.length === 0
-      ? "All clear. Nothing is exposed beyond the people you chose."
-      : `${risks.length} ${risks.length === 1 ? "thing needs" : "things need"} your attention.`
+    exposureQuery.isError
+      ? "Exposure data could not be loaded."
+      : !exposure
+        ? "Calculating your exposure score…"
+        : risks.length === 0
+          ? "No exposure risks identified by the current checks."
+          : `${risks.length} ${risks.length === 1 ? "thing needs" : "things need"} your attention.`
 
   return (
     <div className="app" style={{ minHeight: 900 }}>
@@ -139,27 +145,18 @@ export default function DriveHomePage() {
                   lineHeight: 1,
                 }}
               >
-                {score}
+                {score ?? "—"}
               </span>
               <span style={{ fontSize: 18 }} className="muted">
                 / 100
               </span>
             </div>
-            <div className="bar" style={{ display: "flex" }}>
-              <i
-                style={{
-                  width: `${score}%`,
-                  transition: "width 280ms ease-out",
-                }}
-              />
-              <i
-                style={{
-                  width: `${100 - score}%`,
-                  background: "var(--accent)",
-                  transition: "width 280ms ease-out",
-                }}
-              />
-            </div>
+            {score !== undefined ? (
+              <div className="bar" style={{ display: "flex" }} aria-hidden="true">
+                <i style={{ width: `${score}%`, transition: "width 280ms ease-out" }} />
+                <i style={{ width: `${100 - score}%`, background: "var(--accent)", transition: "width 280ms ease-out" }} />
+              </div>
+            ) : null}
             <p className="p">{scoreLine}</p>
             <div
               style={{
@@ -172,19 +169,19 @@ export default function DriveHomePage() {
             >
               <div className="col" style={{ gap: 2 }}>
                 <span style={{ fontSize: 20, fontWeight: 600 }}>
-                  {publicLinks}
+                  {publicLinks ?? "—"}
                 </span>
                 <span className="xs muted">Public links</span>
               </div>
               <div className="col" style={{ gap: 2 }}>
                 <span style={{ fontSize: 20, fontWeight: 600 }}>
-                  {sensitiveFindings}
+                  {sensitiveFindings ?? "—"}
                 </span>
                 <span className="xs muted">Sensitive finds</span>
               </div>
               <div className="col" style={{ gap: 2 }}>
                 <span style={{ fontSize: 20, fontWeight: 600 }}>
-                  {armedCanaries}
+                  {armedCanaries ?? "—"}
                 </span>
                 <span className="xs muted">Canaries armed</span>
               </div>
@@ -232,25 +229,32 @@ export default function DriveHomePage() {
                   <span className="m">{r.title}</span>
                   <span className="sm muted">{r.detail}</span>
                 </div>
-                <Button
-                  label={fixingId === r.id ? "Fixing…" : r.actionLabel}
-                  variant="primary"
-                  size="sm"
-                  disabled={fixingId === r.id || !r.shareId}
-                  onClick={() =>
-                    void handleFixRisk(r.id, r.shareId, r.title)
-                  }
-                />
+                {r.kind === "ai_consent" ? (
+                  <Button label={r.actionLabel} variant="primary" size="sm" href="/drive/settings" />
+                ) : (
+                  <Button
+                    label={fixingId === r.id ? "Fixing…" : r.actionLabel}
+                    variant="primary"
+                    size="sm"
+                    disabled={fixingId !== null || !r.shareId}
+                    onClick={() => void handleFixRisk(r.id, r.shareId, r.title)}
+                  />
+                )}
               </div>
             ))}
 
-            {risks.length === 0 ? (
+            {!exposure ? (
+              <div className="col center" role="status" style={{ padding: "40px 16px", gap: 6 }}>
+                <span className="muted">{scoreLine}</span>
+                {exposureQuery.isError ? <Button label="Retry" size="sm" onClick={() => void exposureQuery.refetch()} /> : null}
+              </div>
+            ) : risks.length === 0 ? (
               <div
                 className="col center"
                 style={{ padding: "40px 16px", gap: 6 }}
               >
-                <span className="h2">Nothing exposed.</span>
-                <span className="muted">Your glass is clear.</span>
+                <span className="h2">No exposure risks identified.</span>
+                <span className="muted">Your glass is clear based on the current checks.</span>
               </div>
             ) : null}
           </div>

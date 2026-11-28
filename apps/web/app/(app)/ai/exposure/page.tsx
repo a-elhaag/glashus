@@ -82,7 +82,7 @@ export default function ExposureMapPage() {
       {
         id: "you",
         label: me?.user.name || me?.user.email || "You",
-        sub: `${files.length} files · score ${exposure?.score ?? 100}/100`,
+        sub: `${files.length} files · score ${exposure?.score ?? "—"}/100`,
         x: 130,
         y: 260,
         kind: "you",

@@ -7,7 +7,6 @@ import {
   MeResponseSchema,
   UpdateMeRequestSchema,
   UserProfileSchema,
-  type ExposureRisk,
 } from "@workspace/schema"
 import { requireAuth, userCollection, type AuthVariables } from "../core/auth.js"
 import { writeAuditEvent } from "../core/audit.js"
@@ -18,6 +17,7 @@ import {
   toShareRecord,
   toUserProfile,
 } from "../core/serializers.js"
+import { calculateExposure } from "../core/exposure.js"
 
 export type ApiApp = OpenAPIHono<{ Variables: AuthVariables }>
 
@@ -188,109 +188,24 @@ export function registerMeRoutes(app: ApiApp): void {
     const uid = c.get("uid")
     const db = getAdminDb()
 
-    const [filesSnap, sharesSnap, canariesSnap] = await Promise.all([
-      userCollection(db, uid, "files").get(),
-      db.collection("shares").where("ownerUid", "==", uid).get(),
-      db.collection("canaries").where("ownerUid", "==", uid).get(),
-    ])
-
-    const files = filesSnap.docs
-      .map((doc) => toFileRecord(doc.id, doc.data()))
-      .filter((f) => f.trashedAt === null)
-    const fileMap = new Map(files.map((f) => [f.id, f]))
-
-    const nowMs = Date.now()
-    const activeShares = sharesSnap.docs
-      .map((doc) => toShareRecord(doc.id, doc.data()))
-      .filter((s) => {
-        if (s.revokedAt !== null) return false
-        if (s.expiresAt && new Date(s.expiresAt).getTime() <= nowMs) return false
-        if (s.maxDownloads !== null && s.downloads >= s.maxDownloads) return false
-        return fileMap.has(s.fileId)
-      })
-
-    const publicShares = activeShares.filter((s) => s.audience === "anyone")
-    const neverExpireShares = activeShares.filter((s) => s.expiresAt === null)
-    const sensitiveFindings = files.reduce((acc, f) => acc + f.findingCount, 0)
-    const armedCanaries = canariesSnap.docs.filter(
-      (doc) => doc.data().status === "armed"
-    ).length
-
-    const risks: ExposureRisk[] = []
-    let penalty = 0
-
-    for (const share of publicShares) {
-      const file = fileMap.get(share.fileId)
-      if (!file) continue
-      if (file.findingCount > 0 && !share.redacted) {
-        penalty += 18
-        risks.push({
-          id: `risk-pub-${share.id}`,
-          kind: "public_link",
-          fileId: file.id,
-          shareId: share.id,
-          title: `${file.name} is publicly shared unredacted`,
-          detail: `${file.findingCount} sensitive finding(s) visible to anyone with the link.`,
-          actionLabel: "Revoke link",
-        })
-      } else if (!share.hasPin) {
-        penalty += 8
-        risks.push({
-          id: `risk-pub-nopin-${share.id}`,
-          kind: "public_link",
-          fileId: file.id,
-          shareId: share.id,
-          title: `${file.name} has a public link without a PIN`,
-          detail: "Anyone with the link can open it directly.",
-          actionLabel: "Revoke link",
-        })
-      }
-    }
-
-    for (const share of activeShares) {
-      if (share.audience !== "specific_people") continue
-      const file = fileMap.get(share.fileId)
-      if (!file || file.findingCount === 0 || share.redacted) continue
-      penalty += 12
-      risks.push({
-        id: `risk-shared-${share.id}`,
-        kind: "sensitive_shared",
-        fileId: file.id,
-        shareId: share.id,
-        title: `${file.name} shares ${file.findingCount} sensitive finding(s)`,
-        detail: share.recipientEmail
-          ? `Shared with ${share.recipientEmail}. Revoke or share a redacted copy.`
-          : "Shared with specific people without redaction.",
-        actionLabel: "Revoke access",
-      })
-    }
-
-    if (neverExpireShares.length > 0) {
-      penalty += Math.min(16, neverExpireShares.length * 4)
-      const first = neverExpireShares[0]
-      if (first) {
-        risks.push({
-          id: `risk-never-${first.id}`,
-          kind: "never_expires",
-          fileId: first.fileId,
-          shareId: first.id,
-          title: `${neverExpireShares.length} ${neverExpireShares.length === 1 ? "link never expires" : "links never expire"}`,
-          detail: `${first.fileName} has no expiration date set.`,
-          actionLabel: "Revoke link",
-        })
-      }
-    }
-
-    const score = Math.max(0, Math.min(100, 100 - penalty))
-
+    const [filesSnap, sharesSnap, canariesSnap, foldersSnap, userSnap] =
+      await Promise.all([
+        userCollection(db, uid, "files").get(),
+        db.collection("shares").where("ownerUid", "==", uid).get(),
+        db.collection("canaries").where("ownerUid", "==", uid).get(),
+        userCollection(db, uid, "folders").get(),
+        db.collection("users").doc(uid).get(),
+      ])
+    const rawMode = userSnap.data()?.aiMode
     return c.json(
-      {
-        score,
-        publicLinks: publicShares.length,
-        sensitiveFindings,
-        armedCanaries,
-        risks,
-      },
+      calculateExposure({
+        files: filesSnap.docs.map((doc) => toFileRecord(doc.id, doc.data())),
+        shares: sharesSnap.docs.map((doc) => toShareRecord(doc.id, doc.data())),
+        folders: foldersSnap.docs.map((doc) => toFolder(doc.id, doc.data())),
+        aiMode: rawMode === "allow" || rawMode === "ask" ? rawMode : "off",
+        armedCanaries: canariesSnap.docs.filter((doc) => doc.data().status === "armed").length,
+        now: Date.now(),
+      }),
       200
     )
   })
