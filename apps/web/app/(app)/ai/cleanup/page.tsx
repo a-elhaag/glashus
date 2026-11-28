@@ -1,44 +1,34 @@
 "use client"
 
 import * as React from "react"
-import {
-  Button,
-  Chip,
-  Icon,
-  PageHead,
-} from "@workspace/ui/components/glashus"
+import { Button, Chip, Icon, PageHead } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
 import { glashusApi } from "@/lib/api"
 import { formatBytes } from "@/lib/format"
+import type { components } from "@workspace/sdk"
 import {
-  type FileData,
   unwrapApi,
+  useCleanup,
   useFiles,
   useInvalidateDrive,
   useMe,
-  useShares,
 } from "@/lib/queries"
 
-interface CleanupSuggestion {
-  id: string
-  kind: "duplicate" | "never_expires" | "blocked"
-  title: string
-  reason: string
-  reclaimBytes: number
-  actionLabel: string
-  fileId?: string
-  shareId?: string
-}
+type CleanupSuggestion = components["schemas"]["CleanupSuggestion"]
 
 export default function CleanupPage() {
-  const { data: me } = useMe()
-  const { data: files = [], isLoading } = useFiles({ trashed: false })
-  const { data: shares = [] } = useShares()
+  const meQuery = useMe()
+  const filesQuery = useFiles({ trashed: false })
+  const cleanupQuery = useCleanup()
+  const files = React.useMemo(() => filesQuery.data ?? [], [filesQuery.data])
   const invalidate = useInvalidateDrive()
 
   const [dismissedIds, setDismissedIds] = React.useState<string[]>([])
   const [busyId, setBusyId] = React.useState<string | null>(null)
-  const [toast, setToast] = React.useState<string | null>(null)
+  const [toast, setToast] = React.useState<{
+    message: string
+    undoFileId?: string
+  } | null>(null)
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
 
   React.useEffect(() => {
@@ -47,10 +37,10 @@ export default function CleanupPage() {
     }
   }, [])
 
-  const notify = React.useCallback((msg: string) => {
+  const notify = React.useCallback((msg: string, undoFileId?: string) => {
     if (timerRef.current) clearTimeout(timerRef.current)
-    setToast(msg)
-    timerRef.current = setTimeout(() => setToast(null), 3200)
+    setToast({ message: msg, undoFileId })
+    timerRef.current = setTimeout(() => setToast(null), 5000)
   }, [])
 
   const breakdown = React.useMemo(() => {
@@ -59,6 +49,7 @@ export default function CleanupPage() {
     let docs = 0
     let other = 0
     for (const f of files) {
+      if (f.scanStatus !== "clean") continue
       const m = f.mime.toLowerCase()
       if (m.startsWith("video/")) video += f.size
       else if (m.startsWith("image/")) images += f.size
@@ -82,67 +73,9 @@ export default function CleanupPage() {
     }
   }, [files])
 
-  const suggestions = React.useMemo<CleanupSuggestion[]>(() => {
-    const list: CleanupSuggestion[] = []
-    const byHash = new Map<string, FileData[]>()
-    for (const f of files) {
-      if (f.sha256) {
-        const arr = byHash.get(f.sha256) ?? []
-        arr.push(f)
-        byHash.set(f.sha256, arr)
-      }
-      if (f.scanStatus === "blocked") {
-        list.push({
-          id: `blocked-${f.id}`,
-          kind: "blocked",
-          title: `Quarantined file: ${f.name}`,
-          reason: "Blocked during security scan. Safe to move to Trash.",
-          reclaimBytes: f.size,
-          actionLabel: "Move to Trash",
-          fileId: f.id,
-        })
-      }
-    }
-
-    for (const [, group] of byHash) {
-      if (group.length > 1) {
-        const sorted = [...group].sort((a, b) =>
-          b.updatedAt.localeCompare(a.updatedAt)
-        )
-        const original = sorted[0]!
-        for (const dup of sorted.slice(1)) {
-          list.push({
-            id: `dup-${dup.id}`,
-            kind: "duplicate",
-            title: `Duplicate file: ${dup.name}`,
-            reason: `Identical SHA-256 content hash to ${original.name}.`,
-            reclaimBytes: dup.size,
-            actionLabel: "Trash duplicate",
-            fileId: dup.id,
-          })
-        }
-      }
-    }
-
-    for (const s of shares) {
-      if (!s.revokedAt && s.expiresAt === null) {
-        list.push({
-          id: `share-${s.id}`,
-          kind: "never_expires",
-          title: `Permanent share link: ${s.fileName}`,
-          reason:
-            s.audience === "anyone"
-              ? "Public link has no expiry date."
-              : "Shared link never expires automatically.",
-          reclaimBytes: 0,
-          actionLabel: "Revoke link",
-          shareId: s.id,
-        })
-      }
-    }
-
-    return list.filter((item) => !dismissedIds.includes(item.id))
-  }, [dismissedIds, files, shares])
+  const suggestions = (cleanupQuery.data?.suggestions ?? []).filter(
+    (item) => !dismissedIds.includes(item.id)
+  )
 
   const reclaimableBytes = suggestions.reduce(
     (sum, item) => sum + item.reclaimBytes,
@@ -150,8 +83,32 @@ export default function CleanupPage() {
   )
 
   const handleApply = async (item: CleanupSuggestion) => {
+    if (busyId !== null) return
+    if (
+      item.shareId &&
+      !window.confirm(
+        "Revoke this sharing link? The old link cannot be restored."
+      )
+    )
+      return
     setBusyId(item.id)
     try {
+      const latest = await cleanupQuery.refetch({ throwOnError: true })
+      if (
+        !latest.data?.suggestions.some(
+          (candidate) =>
+            candidate.id === item.id &&
+            candidate.reason === item.reason &&
+            candidate.reclaimBytes === item.reclaimBytes &&
+            candidate.fileId === item.fileId &&
+            candidate.shareId === item.shareId
+        )
+      ) {
+        notify(
+          "This suggestion changed. Review the refreshed results before applying it."
+        )
+        return
+      }
       if (item.fileId) {
         unwrapApi(
           await glashusApi.PATCH("/v1/files/{id}", {
@@ -159,7 +116,7 @@ export default function CleanupPage() {
             body: { trashed: true },
           })
         )
-        notify(`Moved file to Trash`)
+        notify("Moved file to Trash", item.fileId)
       } else if (item.shareId) {
         unwrapApi(
           await glashusApi.DELETE("/v1/shares/{id}", {
@@ -176,9 +133,32 @@ export default function CleanupPage() {
     }
   }
 
-  const user = me?.user
-  const usedBytes = user?.bytesUsed ?? 0
-  const quotaBytes = user?.storageQuotaBytes ?? 10 * 1024 * 1024 * 1024
+  const handleUndo = async (fileId: string) => {
+    if (busyId !== null) return
+    setBusyId(fileId)
+    try {
+      unwrapApi(
+        await glashusApi.POST("/v1/files/{id}/restore", {
+          params: { path: { id: fileId } },
+        })
+      )
+      notify("Restored file from Trash")
+      invalidate()
+    } catch (error) {
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Could not restore file. Open Trash to try again."
+      )
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const user = meQuery.data?.user
+  const isLoading =
+    cleanupQuery.isPending || meQuery.isPending || filesQuery.isPending
+  const error = cleanupQuery.error ?? meQuery.error ?? filesQuery.error
 
   return (
     <div className="app" style={{ minHeight: 900, position: "relative" }}>
@@ -186,71 +166,115 @@ export default function CleanupPage() {
       <main className="main">
         <PageHead
           title="Cleanup"
-          sub="Live duplicate detection, blocked uploads, and unbounded share links. Nothing runs without your click."
+          sub="Review duplicate and stale files, blocked uploads, and permanent share links. Nothing is removed automatically."
           cta="Trash"
           ctaIcon="trash"
           ctaHref="/drive/trash"
         />
 
-        <div className="glass card col" style={{ gap: 14 }}>
+        <div className="card col glass" style={{ gap: 14 }}>
           <div className="row between wrap" style={{ gap: 8 }}>
             <h2 className="h2">
-              {formatBytes(usedBytes)} of {formatBytes(quotaBytes)} used
+              {user
+                ? `${formatBytes(user.bytesUsed)} of ${formatBytes(user.storageQuotaBytes)} used`
+                : "Storage usage unavailable"}
             </h2>
             <span className="sm muted">
-              {formatBytes(reclaimableBytes)} reclaimable from{" "}
-              {suggestions.length} item(s)
+              {cleanupQuery.data && !cleanupQuery.isError
+                ? `${formatBytes(reclaimableBytes)} potentially reclaimable after permanent removal`
+                : "Cleanup estimates pending"}
             </span>
           </div>
-          <div className="bar" style={{ height: 12, display: "flex" }}>
-            <i
-              style={{
-                width: `${breakdown.videoPct}%`,
-                background: "var(--ink)",
-                display: "block",
-                height: "100%",
-              }}
-            />
-            <i
-              style={{
-                width: `${breakdown.imagesPct}%`,
-                background: "var(--accent)",
-                display: "block",
-                height: "100%",
-              }}
-            />
-            <i
-              style={{
-                width: `${breakdown.docsPct}%`,
-                background: "rgba(17,17,17,0.45)",
-                display: "block",
-                height: "100%",
-              }}
-            />
-            <i
-              style={{
-                width: `${breakdown.otherPct}%`,
-                background: "rgba(17,17,17,0.18)",
-                display: "block",
-                height: "100%",
-              }}
-            />
-          </div>
-          <div className="row wrap xs muted" style={{ gap: 18 }}>
-            <span>Video {breakdown.videoPct}%</span>
-            <span>Images {breakdown.imagesPct}%</span>
-            <span>Documents {breakdown.docsPct}%</span>
-            <span>Other {breakdown.otherPct}%</span>
-          </div>
+          {filesQuery.data && !filesQuery.isError ? (
+            <>
+              <div className="bar" style={{ height: 12, display: "flex" }}>
+                <i
+                  style={{
+                    width: `${breakdown.videoPct}%`,
+                    background: "var(--ink)",
+                    display: "block",
+                    height: "100%",
+                  }}
+                />
+                <i
+                  style={{
+                    width: `${breakdown.imagesPct}%`,
+                    background: "var(--accent)",
+                    display: "block",
+                    height: "100%",
+                  }}
+                />
+                <i
+                  style={{
+                    width: `${breakdown.docsPct}%`,
+                    background: "rgba(17,17,17,0.45)",
+                    display: "block",
+                    height: "100%",
+                  }}
+                />
+                <i
+                  style={{
+                    width: `${breakdown.otherPct}%`,
+                    background: "rgba(17,17,17,0.18)",
+                    display: "block",
+                    height: "100%",
+                  }}
+                />
+              </div>
+              <div className="row wrap xs muted" style={{ gap: 18 }}>
+                <span>Active clean files:</span>
+                <span>Video {breakdown.videoPct}%</span>
+                <span>Images {breakdown.imagesPct}%</span>
+                <span>Documents {breakdown.docsPct}%</span>
+                <span>Other {breakdown.otherPct}%</span>
+              </div>
+            </>
+          ) : (
+            <span className="xs muted">Storage breakdown unavailable.</span>
+          )}
         </div>
 
-        {isLoading ? (
-          <div className="glass card" style={{ padding: 24 }}>
+        {cleanupQuery.data &&
+        cleanupQuery.data.unverifiedCandidates > 0 &&
+        !cleanupQuery.isError ? (
+          <div
+            className="card row wrap glass"
+            role="status"
+            style={{ gap: 10 }}
+          >
+            <Icon glyph="warn" size={18} />
+            <span className="sm muted">
+              {cleanupQuery.data.unverifiedCandidates} potential duplicate
+              file(s) could not be verified against storage. They are not
+              recommended as duplicates.
+            </span>
+          </div>
+        ) : null}
+
+        {error ? (
+          <div
+            className="card col glass"
+            role="alert"
+            style={{ padding: 24, gap: 12 }}
+          >
+            <span>{error.message}</span>
+            <Button
+              label="Retry"
+              size="sm"
+              onClick={() => {
+                void cleanupQuery.refetch()
+                void filesQuery.refetch()
+                void meQuery.refetch()
+              }}
+            />
+          </div>
+        ) : isLoading ? (
+          <div className="card glass" style={{ padding: 24 }}>
             <span className="sm muted">Analyzing Drive usage…</span>
           </div>
         ) : suggestions.length === 0 ? (
           <div
-            className="glass card col center"
+            className="card col center glass"
             style={{ padding: "36px 24px", gap: 10 }}
           >
             <div className="tile n">
@@ -258,7 +282,7 @@ export default function CleanupPage() {
             </div>
             <span className="m">Your Drive looks tidy</span>
             <span className="sm muted">
-              No duplicate files, blocked uploads, or unbounded links found.
+              No undismissed cleanup suggestions based on the available records.
             </span>
             {dismissedIds.length > 0 ? (
               <Button
@@ -275,7 +299,7 @@ export default function CleanupPage() {
             {suggestions.map((item) => (
               <div
                 key={item.id}
-                className="glass card row wrap between"
+                className="card row wrap between glass"
                 style={{ gap: 14 }}
               >
                 <div className="col" style={{ gap: 4, flex: "1 1 280px" }}>
@@ -287,7 +311,14 @@ export default function CleanupPage() {
                         tone="clear"
                       />
                     ) : (
-                      <Chip label="Exposure hygiene" tone="accent" />
+                      <Chip
+                        label={
+                          item.kind === "blocked"
+                            ? "No counted storage"
+                            : "Exposure hygiene"
+                        }
+                        tone="accent"
+                      />
                     )}
                   </div>
                   <span className="sm muted">{item.reason}</span>
@@ -317,7 +348,15 @@ export default function CleanupPage() {
 
         {toast ? (
           <div className="toast">
-            <Icon glyph="check" size={14} /> {toast}
+            <span role="status">{toast.message}</span>
+            {toast.undoFileId ? (
+              <Button
+                label="Undo"
+                size="sm"
+                disabled={busyId !== null}
+                onClick={() => void handleUndo(toast.undoFileId!)}
+              />
+            ) : null}
           </div>
         ) : null}
       </main>
