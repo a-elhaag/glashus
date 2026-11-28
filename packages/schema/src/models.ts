@@ -314,7 +314,7 @@ export const UnlockShareResponseSchema = z
 export const ExposureRiskSchema = z
   .object({
     id: z.string().min(1),
-    kind: z.enum(["public_link", "never_expires", "sensitive_shared"]),
+    kind: z.enum(["public_link", "never_expires", "sensitive_shared", "ai_consent"]),
     fileId: z.string().nullable(),
     shareId: z.string().nullable(),
     title: z.string().min(1),
