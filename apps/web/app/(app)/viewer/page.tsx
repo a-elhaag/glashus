@@ -12,6 +12,7 @@ import {
   Seg,
 } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
+import { AiConsentPrompt, useAiConsentRequest } from "@/components/ai-consent-prompt"
 import { glashusApi } from "@/lib/api"
 import { extractExt, formatBytes, formatShortDate } from "@/lib/format"
 import {
@@ -67,6 +68,7 @@ function ViewerInner() {
   const { data: folders = [] } = useFolders()
   const { data: shares = [] } = useShares()
   const invalidate = useInvalidateDrive()
+  const { ask: askWithConsent, pending: pendingConsent, decide: decideConsent } = useAiConsentRequest()
 
   const [selectedId, setSelectedId] = React.useState<string>(paramFileId ?? "")
   React.useEffect(() => {
@@ -271,17 +273,21 @@ function ViewerInner() {
   const handleAsk = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!file || !askInput.trim() || asking) return
+    if (!file.folderId) {
+      notify("Move this file into a folder with AI consent before asking AI.")
+      return
+    }
     const q = askInput.trim()
     setAskInput("")
     const msgId = `u-${Date.now()}`
     setAskHistory((prev) => [...prev, { id: msgId, role: "user", text: q }])
     setAsking(true)
     try {
-      const res = unwrapApi(
-        await glashusApi.POST("/v1/ai/ask", {
-          body: { question: q, folderId: file.folderId },
-        })
-      )
+      const res = await askWithConsent(q, file.folderId)
+      if (!res) {
+        setAskHistory((prev) => [...prev, { id: `c-${Date.now()}`, role: "assistant", text: "Request cancelled. No files were sent to AI." }])
+        return
+      }
       invalidate()
       setAskHistory((prev) => [
         ...prev,
@@ -783,6 +789,7 @@ function ViewerInner() {
             <Icon glyph="check" size={14} /> {toast}
           </div>
         ) : null}
+        {pendingConsent ? <AiConsentPrompt pending={pendingConsent} onDecision={decideConsent} /> : null}
       </main>
     </div>
   )

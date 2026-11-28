@@ -481,7 +481,7 @@ export function registerDriveRoutes(app: ApiApp): void {
     const record = {
       name: body.name,
       parentId: body.parentId,
-      aiConsent: body.aiConsent,
+      aiConsent: body.vault ? ("off" as const) : body.aiConsent,
       vault: body.vault,
       createdAt: now,
       updatedAt: now,
@@ -492,7 +492,7 @@ export function registerDriveRoutes(app: ApiApp): void {
       action: "folder.create",
       category: "files",
       title: `Created folder ${body.name}`,
-      detail: `AI consent: ${body.aiConsent}`,
+      detail: `AI consent: ${record.aiConsent}`,
       target: ref.id,
     })
     await batch.commit()
@@ -515,6 +515,11 @@ export function registerDriveRoutes(app: ApiApp): void {
     if (body.parentId !== undefined) updates.parentId = body.parentId
     if (body.aiConsent !== undefined) updates.aiConsent = body.aiConsent
     if (body.vault !== undefined) updates.vault = body.vault
+    // A Vault cannot retain permission that would silently reactivate later.
+    const wasVault = Boolean(snap.data()!.vault)
+    if ((body.vault ?? wasVault) || (wasVault && body.aiConsent === undefined)) {
+      updates.aiConsent = "off"
+    }
 
     await ref.set(updates, { merge: true })
     const updated = await ref.get()
@@ -522,10 +527,10 @@ export function registerDriveRoutes(app: ApiApp): void {
 
     await writeAuditEvent(db, uid, {
       action: "folder.update",
-      category: body.aiConsent !== undefined ? "ai" : "files",
+      category: updates.aiConsent !== undefined ? "ai" : "files",
       title: `Updated folder ${folder.name}`,
       detail:
-        body.aiConsent !== undefined
+        updates.aiConsent !== undefined
           ? `AI consent set to ${folder.aiConsent}`
           : "Folder details changed",
       target: id,
