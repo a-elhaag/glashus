@@ -7,6 +7,7 @@ import { registerAiRoutes } from "./routes/ai.js"
 import { registerCleanupRoutes } from "./routes/cleanup.js"
 import { registerDriveRoutes } from "./routes/drive.js"
 import { registerMeRoutes } from "./routes/me.js"
+import { registerSafeExportRoutes } from "./routes/safe-export.js"
 import { registerSharingRoutes } from "./routes/sharing.js"
 
 export const OPENAPI_CONFIG = {
@@ -123,6 +124,7 @@ app.openapi(healthRoute, (c) => {
 })
 
 registerMeRoutes(app)
+registerSafeExportRoutes(app)
 registerDriveRoutes(app)
 registerSharingRoutes(app)
 registerAiRoutes(app)
