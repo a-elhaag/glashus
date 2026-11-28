@@ -333,6 +333,25 @@ export const ExposureSummaryResponseSchema = z
   })
   .openapi("ExposureSummaryResponse")
 
+export const CleanupSuggestionSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(["duplicate", "stale", "blocked", "never_expires"]),
+  title: z.string().min(1),
+  reason: z.string().min(1),
+  reclaimBytes: z.number().int().nonnegative(),
+  actionLabel: z.string().min(1),
+  fileId: z.string().nullable(),
+  shareId: z.string().nullable(),
+}).openapi("CleanupSuggestion")
+
+export const CleanupResponseSchema = z.object({
+  suggestions: z.array(CleanupSuggestionSchema),
+  unverifiedCandidates: z.number().int().nonnegative(),
+}).openapi("CleanupResponse")
+
+export type CleanupSuggestion = z.infer<typeof CleanupSuggestionSchema>
+export type CleanupResponse = z.infer<typeof CleanupResponseSchema>
+
 export const AuditCategorySchema = z
   .enum(["files", "sharing", "ai", "security"])
   .openapi("AuditCategory")
