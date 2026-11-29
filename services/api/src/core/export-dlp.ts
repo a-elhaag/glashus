@@ -70,7 +70,7 @@ export function parseInspection(data: unknown): ByteRange[] {
 }
 
 /** Fail closed: never return unchecked content on detector error or truncation. */
-export async function inspectExportText(text: string): Promise<ByteRange[]> {
+export async function inspectSensitiveText(text: string, failureMessage: string): Promise<ByteRange[]> {
   try {
     const auth = new GoogleAuth({
       scopes: ["https://www.googleapis.com/auth/cloud-platform"],
@@ -94,8 +94,11 @@ export async function inspectExportText(text: string): Promise<ByteRange[]> {
   } catch {
     // The HTTP client's error may contain the raw request body. Never log or return it.
     throw new HTTPException(503, {
-      message:
-        "Sensitive data inspection is unavailable or incomplete. No export was created.",
+      message: failureMessage,
     })
   }
+}
+
+export function inspectExportText(text: string): Promise<ByteRange[]> {
+  return inspectSensitiveText(text, "Sensitive data inspection is unavailable or incomplete. No export was created.")
 }

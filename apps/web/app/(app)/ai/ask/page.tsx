@@ -70,7 +70,6 @@ function AskInner() {
           setMessages((prev) => [...prev, { id: `c-${Date.now()}`, role: "assistant", text: "Request cancelled. No files were sent to AI." }])
           return
         }
-        invalidate()
         setMessages((prev) => [
           ...prev,
           {
@@ -94,6 +93,7 @@ function AskInner() {
           },
         ])
       } finally {
+        invalidate()
         setAsking(false)
       }
     },
