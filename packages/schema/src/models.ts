@@ -461,7 +461,8 @@ export const CanaryListResponseSchema = z
 export const AskFilesRequestSchema = z
   .object({
     question: z.string().trim().min(1).max(2000),
-    folderId: z.string().nullable().default(null),
+    folderId: z.string().min(1).nullable().default(null),
+    confirmedFolderIds: z.array(z.string().min(1)).max(6).default([]),
   })
   .openapi("AskFilesRequest")
 
@@ -482,6 +483,7 @@ export const AskFilesResponseSchema = z
     ignoredCount: z.number().int().nonnegative(),
     consentBlocked: z.boolean(),
     consentMessage: z.string().nullable(),
+    confirmationFolders: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
   })
   .openapi("AskFilesResponse")
 

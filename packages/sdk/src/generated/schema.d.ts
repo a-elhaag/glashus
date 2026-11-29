@@ -2050,6 +2050,11 @@ export interface components {
             ignoredCount: number;
             consentBlocked: boolean;
             consentMessage: string | null;
+            /** @default [] */
+            confirmationFolders: {
+                id: string;
+                name: string;
+            }[];
         };
         AskCitation: {
             fileId: string;
@@ -2061,6 +2066,8 @@ export interface components {
             question: string;
             /** @default null */
             folderId: string | null;
+            /** @default [] */
+            confirmedFolderIds: string[];
         };
         CleanupResponse: {
             suggestions: components["schemas"]["CleanupSuggestion"][];

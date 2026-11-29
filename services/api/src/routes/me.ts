@@ -121,7 +121,7 @@ export function registerMeRoutes(app: ApiApp): void {
         alertEmail: email,
         plan: "free",
         bytesUsed: 0,
-        aiMode: "ask",
+        aiMode: "off",
         massAlerts: true,
         canaryAlerts: true,
         weeklySummary: false,

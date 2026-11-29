@@ -23,9 +23,13 @@ import {
 } from "@workspace/schema"
 import { assertOwnership, requireAuth, userCollection } from "../core/auth.js"
 import { appendAuditEvent, writeAuditEvent } from "../core/audit.js"
+import {
+  planAiRead,
+  stageAuthorizedAiReads,
+  type PendingAiRead,
+} from "../core/consent.js"
 import { getAdminDb } from "../core/firebase.js"
 import {
-  isTextInspectable,
   maskAndRedactText,
   stripPromptInjection,
 } from "../core/scanner.js"
@@ -457,7 +461,7 @@ export function registerAiRoutes(app: ApiApp): void {
 
   app.openapi(askFilesRoute, async (c) => {
     const uid = c.get("uid")
-    const { question, folderId } = c.req.valid("json")
+    const { question, folderId, confirmedFolderIds } = c.req.valid("json")
     const db = getAdminDb()
 
     const [userSnap, foldersSnap, filesSnap] = await Promise.all([
@@ -466,11 +470,14 @@ export function registerAiRoutes(app: ApiApp): void {
       userCollection(db, uid, "files").get(),
     ])
 
-    const rawMode = userSnap.data()?.aiMode
-    const aiMode =
-      rawMode === "allow" ? "allow" : rawMode === "ask" ? "ask" : "off"
-
-    if (aiMode === "off") {
+    const plan = planAiRead({
+      accountMode: userSnap.data()?.aiMode,
+      folders: foldersSnap.docs.map((d) => toFolder(d.id, d.data())),
+      files: filesSnap.docs.map((d) => toFileRecord(d.id, d.data())),
+      folderId,
+      confirmedFolderIds,
+    })
+    if (plan.blockedReason) {
       return c.json(
         {
           answer: "",
@@ -478,63 +485,14 @@ export function registerAiRoutes(app: ApiApp): void {
           maskedCount: 0,
           ignoredCount: 0,
           consentBlocked: true,
-          consentMessage:
-            "AI access is turned off for your account. Enable Ask or Allow in Settings.",
+          consentMessage: plan.blockedReason,
+          confirmationFolders: plan.confirmationFolders,
         },
         200
       )
     }
 
-    const folders = foldersSnap.docs.map((d) => toFolder(d.id, d.data()))
-    const folderMap = new Map(folders.map((f) => [f.id, f]))
-
-    if (folderId) {
-      const targetFolder = folderMap.get(folderId)
-      if (targetFolder?.vault) {
-        return c.json(
-          {
-            answer: "",
-            citations: [],
-            maskedCount: 0,
-            ignoredCount: 0,
-            consentBlocked: true,
-            consentMessage:
-              "Vault folders are encrypted in your browser and never read by AI.",
-          },
-          200
-        )
-      }
-      if (targetFolder && targetFolder.aiConsent === "off") {
-        return c.json(
-          {
-            answer: "",
-            citations: [],
-            maskedCount: 0,
-            ignoredCount: 0,
-            consentBlocked: true,
-            consentMessage: `AI consent for "${targetFolder.name}" is off. Change it in Settings.`,
-          },
-          200
-        )
-      }
-    }
-
-    const candidateFiles = filesSnap.docs
-      .map((d) => toFileRecord(d.id, d.data()))
-      .filter((f) => {
-        if (f.trashedAt !== null || f.scanStatus !== "clean") return false
-        if (folderId && f.folderId !== folderId) return false
-        if (f.folderId) {
-          const folder = folderMap.get(f.folderId)
-          if (!folder || folder.vault || folder.aiConsent === "off") {
-            return false
-          }
-        }
-        return isTextInspectable(f.name, f.mime)
-      })
-      .slice(0, 6)
-
-    if (candidateFiles.length === 0) {
+    if (plan.candidates.length === 0) {
       return c.json(
         {
           answer:
@@ -544,19 +502,18 @@ export function registerAiRoutes(app: ApiApp): void {
           ignoredCount: 0,
           consentBlocked: false,
           consentMessage: null,
+          confirmationFolders: [],
         },
         200
       )
     }
 
     const contexts: Array<{ fileId: string; fileName: string; text: string }> = []
+    const pendingReads: PendingAiRead[] = []
     const citations: AskCitation[] = []
     let totalMasked = 0
     let totalIgnored = 0
-    const now = new Date().toISOString()
-    const month = now.slice(0, 7)
-
-    for (const file of candidateFiles) {
+    for (const { file, folder } of plan.candidates) {
       try {
         const { sample } = await readCleanSample(uid, file.id, 32 * 1024)
         const rawText = sample.toString("utf8")
@@ -566,28 +523,14 @@ export function registerAiRoutes(app: ApiApp): void {
         totalMasked += maskedCount
         totalIgnored += strippedCount
 
-        const folder = file.folderId ? folderMap.get(file.folderId) : null
-        const folderName = folder?.name ?? "Drive"
-        const consentMode = folder?.aiConsent ?? aiMode
+        const folderName = folder.name
 
-        await db.collection("aiLog").doc(uid).collection("reads").add({
+        pendingReads.push({
           fileId: file.id,
           fileName: file.name,
-          folderName,
-          consentMode,
-          purpose: "Ask files",
-          sentSummary: `${Math.min(redactedText.length, 3500)} chars · ${maskedCount} value(s) masked`,
+          folderId: folder.id,
           maskedCount,
-          model: "gemini-2.5-flash",
-          time: now,
-        })
-
-        await writeAuditEvent(db, uid, {
-          action: "ai.read",
-          category: "ai",
-          title: `AI read ${file.name}`,
-          detail: `Ask my files · ${maskedCount} value(s) masked`,
-          target: file.id,
+          sentChars: Math.min(redactedText.length, 3500),
         })
 
         contexts.push({ fileId: file.id, fileName: file.name, text: redactedText })
@@ -609,19 +552,85 @@ export function registerAiRoutes(app: ApiApp): void {
       }
     }
 
+    // Consent may change while content is being prepared. Re-read the account,
+    // file locations and folder permissions before sending anything to Vertex.
     if (contexts.length > 0) {
-      await db
-        .collection("usage")
-        .doc(uid)
-        .collection("months")
-        .doc(month)
-        .set({ aiReads: FieldValue.increment(contexts.length) }, { merge: true })
+      const folderIds = [
+        ...new Set(pendingReads.map((read) => read.folderId)),
+      ]
+      // Recheck and commit all three telemetry records in one transaction. A
+      // denied or retried transaction cannot leave partial AI-read records.
+      const committed = await db.runTransaction(async (tx) => {
+        const [currentUser, currentFiles, currentFolders] = await Promise.all([
+          tx.get(db.collection("users").doc(uid)),
+          Promise.all(
+            pendingReads.map((read) => tx.get(userCollection(db, uid, "files").doc(read.fileId)))
+          ),
+          Promise.all(
+            folderIds.map((id) => tx.get(userCollection(db, uid, "folders").doc(id)))
+          ),
+        ])
+        const currentPlan = planAiRead({
+          accountMode: currentUser.data()?.aiMode,
+          files: currentFiles.flatMap((doc) =>
+            doc.exists ? [toFileRecord(doc.id, doc.data()!)] : []
+          ),
+          folders: currentFolders.flatMap((doc) =>
+            doc.exists ? [toFolder(doc.id, doc.data()!)] : []
+          ),
+          folderId,
+          confirmedFolderIds,
+        })
+        const now = new Date().toISOString()
+        const staged = stageAuthorizedAiReads(currentPlan, pendingReads, (read, folder, mode) => {
+          const ref = db.collection("aiLog").doc(uid).collection("reads").doc()
+          tx.create(ref, {
+            fileId: read.fileId,
+            fileName: read.fileName,
+            folderName: folder.name,
+            consentMode: mode,
+            purpose: "Ask files",
+            sentSummary: `${read.sentChars} chars · ${read.maskedCount} value(s) masked`,
+            maskedCount: read.maskedCount,
+            model: "gemini-2.5-flash",
+            time: now,
+          })
+          appendAuditEvent(db, tx, uid, {
+            action: "ai.read",
+            category: "ai",
+            title: `AI read ${read.fileName}`,
+            detail: `Ask my files · ${read.maskedCount} value(s) masked`,
+            target: read.fileId,
+          })
+        })
+        if (!staged) return false
+        tx.set(db.collection("usage").doc(uid).collection("months").doc(now.slice(0, 7)), {
+          aiReads: FieldValue.increment(pendingReads.length),
+        }, { merge: true })
+        return true
+      })
+      if (!committed) {
+        return c.json(
+          {
+            answer: "",
+            citations: [],
+            maskedCount: 0,
+            ignoredCount: 0,
+            consentBlocked: true,
+            consentMessage: "AI consent or folder scope changed during this request. Submit the question again.",
+            confirmationFolders: [],
+          },
+          200
+        )
+      }
     }
 
-    const geminiAnswer = await askVertexGemini(
-      question,
-      contexts.map((ctx) => ({ fileName: ctx.fileName, text: ctx.text }))
-    )
+    const geminiAnswer = contexts.length > 0
+      ? await askVertexGemini(
+          question,
+          contexts.map((ctx) => ({ fileName: ctx.fileName, text: ctx.text }))
+        )
+      : null
 
     const fallbackAnswer =
       contexts.length === 0
@@ -638,6 +647,7 @@ export function registerAiRoutes(app: ApiApp): void {
         ignoredCount: totalIgnored,
         consentBlocked: false,
         consentMessage: null,
+        confirmationFolders: [],
       },
       200
     )
