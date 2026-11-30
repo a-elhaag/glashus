@@ -421,6 +421,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Parent folder not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -496,7 +505,16 @@ export interface paths {
                         "application/json": components["schemas"]["Folder"];
                     };
                 };
-                /** @description Folder not found */
+                /** @description Invalid input or folder move */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Folder or parent folder not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -589,6 +607,15 @@ export interface paths {
                 };
                 /** @description Storage quota exceeded or invalid input */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Folder not found */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -717,7 +744,7 @@ export interface paths {
                         "application/json": components["schemas"]["FileRecord"];
                     };
                 };
-                /** @description File not found */
+                /** @description File or target folder not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
