@@ -104,6 +104,10 @@ const createFolderRoute = createRoute({
       description: "Unauthorized",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
+    404: {
+      description: "Parent folder not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
   },
 })
 
@@ -125,8 +129,12 @@ const updateFolderRoute = createRoute({
       description: "Folder updated",
       content: { "application/json": { schema: FolderSchema } },
     },
+    400: {
+      description: "Invalid input or folder move",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
     404: {
-      description: "Folder not found",
+      description: "Folder or parent folder not found",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
   },
@@ -206,6 +214,10 @@ const requestUploadUrlRoute = createRoute({
       description: "Storage quota exceeded or invalid input",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
+    404: {
+      description: "Folder not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
   },
 })
 
@@ -249,7 +261,7 @@ const updateFileRoute = createRoute({
       content: { "application/json": { schema: FileRecordSchema } },
     },
     404: {
-      description: "File not found",
+      description: "File or target folder not found",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
   },
