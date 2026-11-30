@@ -10,6 +10,7 @@ import {
   FileFindingsResponseSchema,
   FileListResponseSchema,
   FileRecordSchema,
+  FileVersionListResponseSchema,
   FindingSchema,
   FolderListResponseSchema,
   FolderSchema,
@@ -17,6 +18,7 @@ import {
   OkResponseSchema,
   RequestUploadUrlRequestSchema,
   RequestUploadUrlResponseSchema,
+  RequestVersionUploadRequestSchema,
   SIGNED_URL_TTL_SECONDS,
   UpdateFileRequestSchema,
   UpdateFindingRequestSchema,
@@ -64,6 +66,15 @@ const FindingParamSchema = z.object({
     .string()
     .min(1)
     .openapi({ param: { name: "findingId", in: "path" } }),
+})
+
+const VersionParamSchema = z.object({
+  id: z.string().min(1).openapi({ param: { name: "id", in: "path" } }),
+  n: z.coerce
+    .number()
+    .int()
+    .positive()
+    .openapi({ param: { name: "n", in: "path" }, example: 2 }),
 })
 
 const listFoldersRoute = createRoute({
@@ -470,6 +481,118 @@ const createRedactedCopyRoute = createRoute({
   },
 })
 
+const listVersionsRoute = createRoute({
+  method: "get",
+  path: "/v1/files/{id}/versions",
+  tags: ["Drive"],
+  security: [{ BearerAuth: [] }],
+  middleware: [requireAuth] as const,
+  request: { params: IdParamSchema },
+  responses: {
+    200: {
+      description: "Versions of a file owned by the authenticated user",
+      content: { "application/json": { schema: FileVersionListResponseSchema } },
+    },
+    401: {
+      description: "Unauthorized",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: "File not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+  },
+})
+
+const requestVersionUploadRoute = createRoute({
+  method: "post",
+  path: "/v1/files/{id}/versions/upload-url",
+  tags: ["Drive"],
+  security: [{ BearerAuth: [] }],
+  middleware: [requireAuth] as const,
+  request: {
+    params: IdParamSchema,
+    body: {
+      required: true,
+      content: {
+        "application/json": { schema: RequestVersionUploadRequestSchema },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "60-second signed upload URL for a new version",
+      content: { "application/json": { schema: RequestUploadUrlResponseSchema } },
+    },
+    400: {
+      description: "Storage quota exceeded or invalid input",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    401: {
+      description: "Unauthorized",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: "File not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+  },
+})
+
+const completeVersionUploadRoute = createRoute({
+  method: "post",
+  path: "/v1/files/{id}/versions/complete-upload",
+  tags: ["Drive"],
+  security: [{ BearerAuth: [] }],
+  middleware: [requireAuth] as const,
+  request: { params: IdParamSchema },
+  responses: {
+    200: {
+      description: "Scan finished; a blocked upload leaves the current version unchanged",
+      content: { "application/json": { schema: CompleteUploadResponseSchema } },
+    },
+    400: {
+      description: "Uploaded size exceeds the declared size or storage quota",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    401: {
+      description: "Unauthorized",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: "File or uploaded object not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+  },
+})
+
+const restoreVersionRoute = createRoute({
+  method: "post",
+  path: "/v1/files/{id}/versions/{n}/restore",
+  tags: ["Drive"],
+  security: [{ BearerAuth: [] }],
+  middleware: [requireAuth] as const,
+  request: { params: VersionParamSchema },
+  responses: {
+    200: {
+      description: "Content of the chosen version saved as a new current version",
+      content: { "application/json": { schema: FileRecordSchema } },
+    },
+    400: {
+      description: "Invalid version number",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    401: {
+      description: "Unauthorized",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: "File or version not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+  },
+})
+
 async function permanentlyDeleteFile(uid: string, fileId: string): Promise<number> {
   const db = getAdminDb()
   const fileRef = userCollection(db, uid, "files").doc(fileId)
@@ -521,6 +644,18 @@ async function permanentlyDeleteFile(uid: string, fileId: string): Promise<numbe
 }
 
 export function registerDriveRoutes(app: ApiApp): void {
+  // Contract only: listed in the OpenAPI file, with handlers still to come.
+  // `middleware` is dropped because it is not part of the OpenAPI document.
+  for (const route of [
+    listVersionsRoute,
+    requestVersionUploadRoute,
+    completeVersionUploadRoute,
+    restoreVersionRoute,
+  ]) {
+    const documented = { ...route, middleware: undefined }
+    app.openAPIRegistry.registerPath(documented)
+  }
+
   app.openapi(listFoldersRoute, async (c) => {
     const uid = c.get("uid")
     const db = getAdminDb()
