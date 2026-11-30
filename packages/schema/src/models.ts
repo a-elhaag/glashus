@@ -177,6 +177,12 @@ export const FileVersionSchema = z
   })
   .openapi("FileVersion")
 
+export const FileVersionListResponseSchema = z
+  .object({
+    versions: z.array(FileVersionSchema),
+  })
+  .openapi("FileVersionListResponse")
+
 export const ChunkRecordSchema = z
   .object({
     hash: z.string().min(1),
@@ -536,6 +542,14 @@ export const RequestUploadUrlResponseSchema = z
   })
   .openapi("RequestUploadUrlResponse")
 
+/** A new version keeps the file's name and folder, so only the content is described. */
+export const RequestVersionUploadRequestSchema = z
+  .object({
+    mime: z.string().min(1).default("application/octet-stream"),
+    size: z.number().int().positive(),
+  })
+  .openapi("RequestVersionUploadRequest")
+
 export const DownloadUrlResponseSchema = z
   .object({
     fileId: z.string().min(1),
@@ -559,6 +573,9 @@ export type UpdateFolderRequest = z.infer<typeof UpdateFolderRequestSchema>
 export type FileRecord = z.infer<typeof FileRecordSchema>
 export type UpdateFileRequest = z.infer<typeof UpdateFileRequestSchema>
 export type FileVersion = z.infer<typeof FileVersionSchema>
+export type FileVersionListResponse = z.infer<
+  typeof FileVersionListResponseSchema
+>
 export type ChunkRecord = z.infer<typeof ChunkRecordSchema>
 export type Finding = z.infer<typeof FindingSchema>
 export type FileFindingsResponse = z.infer<typeof FileFindingsResponseSchema>
@@ -586,4 +603,7 @@ export type AskFilesResponse = z.infer<typeof AskFilesResponseSchema>
 export type ExportManifestResponse = z.infer<typeof ExportManifestResponseSchema>
 export type RequestUploadUrlRequest = z.infer<typeof RequestUploadUrlRequestSchema>
 export type RequestUploadUrlResponse = z.infer<typeof RequestUploadUrlResponseSchema>
+export type RequestVersionUploadRequest = z.infer<
+  typeof RequestVersionUploadRequestSchema
+>
 export type DownloadUrlResponse = z.infer<typeof DownloadUrlResponseSchema>
