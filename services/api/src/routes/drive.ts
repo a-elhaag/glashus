@@ -84,6 +84,29 @@ const listFoldersRoute = createRoute({
   },
 })
 
+const getFolderRoute = createRoute({
+  method: "get",
+  path: "/v1/folders/{id}",
+  tags: ["Drive"],
+  security: [{ BearerAuth: [] }],
+  middleware: [requireAuth] as const,
+  request: { params: IdParamSchema },
+  responses: {
+    200: {
+      description: "Folder owned by the authenticated user",
+      content: { "application/json": { schema: FolderSchema } },
+    },
+    401: {
+      description: "Unauthorized",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: "Folder not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+  },
+})
+
 const createFolderRoute = createRoute({
   method: "post",
   path: "/v1/folders",
@@ -185,6 +208,29 @@ const listFilesRoute = createRoute({
     },
     401: {
       description: "Unauthorized",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+  },
+})
+
+const getFileRoute = createRoute({
+  method: "get",
+  path: "/v1/files/{id}",
+  tags: ["Drive"],
+  security: [{ BearerAuth: [] }],
+  middleware: [requireAuth] as const,
+  request: { params: IdParamSchema },
+  responses: {
+    200: {
+      description: "File owned by the authenticated user, including if trashed",
+      content: { "application/json": { schema: FileRecordSchema } },
+    },
+    401: {
+      description: "Unauthorized",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: "File not found",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
   },
@@ -485,6 +531,17 @@ export function registerDriveRoutes(app: ApiApp): void {
     return c.json({ folders }, 200)
   })
 
+  app.openapi(getFolderRoute, async (c) => {
+    const uid = c.get("uid")
+    const { id } = c.req.valid("param")
+    const db = getAdminDb()
+    const snap = await userCollection(db, uid, "folders").doc(id).get()
+    if (!snap.exists || !snap.data()) {
+      throw new HTTPException(404, { message: "Folder not found." })
+    }
+    return c.json(toFolder(id, snap.data()!), 200)
+  })
+
   app.openapi(createFolderRoute, async (c) => {
     const uid = c.get("uid")
     const body = c.req.valid("json")
@@ -631,6 +688,17 @@ export function registerDriveRoutes(app: ApiApp): void {
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 
     return c.json({ files }, 200)
+  })
+
+  app.openapi(getFileRoute, async (c) => {
+    const uid = c.get("uid")
+    const { id } = c.req.valid("param")
+    const db = getAdminDb()
+    const snap = await userCollection(db, uid, "files").doc(id).get()
+    if (!snap.exists || !snap.data()) {
+      throw new HTTPException(404, { message: "File not found." })
+    }
+    return c.json(toFileRecord(id, snap.data()!), 200)
   })
 
   app.openapi(requestUploadUrlRoute, async (c) => {

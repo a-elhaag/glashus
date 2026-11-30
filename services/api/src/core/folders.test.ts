@@ -5,6 +5,7 @@ import type {
   DocumentData,
 } from "firebase-admin/firestore"
 import { HTTPException } from "hono/http-exception"
+import { app } from "../app.js"
 import { assertFolderExists, assertValidMove } from "./folders.js"
 
 // work/
@@ -87,5 +88,12 @@ test("unknown and malformed folder IDs are not found", async () => {
       assertFolderExists(folders, folderId),
       httpError(404)
     )
+  }
+})
+
+test("single folder and file routes require authentication", async () => {
+  for (const path of ["/v1/folders/work", "/v1/files/notes"]) {
+    const response = await app.request(path)
+    assert.equal(response.status, 401)
   }
 })
