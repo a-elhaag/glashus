@@ -13,6 +13,7 @@ import {
 } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
 import { AiConsentPrompt, useAiConsentRequest } from "@/components/ai-consent-prompt"
+import { AiSourceList, type AiCitation } from "@/components/ai-source-list"
 import { glashusApi } from "@/lib/api"
 import { extractExt, formatBytes, formatShortDate } from "@/lib/format"
 import {
@@ -121,6 +122,8 @@ function ViewerInner() {
       role: "user" | "assistant"
       text: string
       consentBlocked?: boolean
+      citations?: AiCitation[]
+      coverage?: { eligibleFiles: number; searchedFiles: number }
     }>
   >([])
 
@@ -366,6 +369,8 @@ function ViewerInner() {
             ? res.consentMessage || res.answer
             : res.answer,
           consentBlocked: res.consentBlocked,
+          citations: res.citations,
+          coverage: res.coverage,
         },
       ])
     } catch (err) {
@@ -980,6 +985,8 @@ function ViewerInner() {
                               {m.role === "user" ? "You" : "Glashus AI"}
                             </span>
                             <span className="sm">{m.text}</span>
+                            {m.coverage ? <span className="xs muted">Searched {m.coverage.searchedFiles} of {m.coverage.eligibleFiles} eligible files.</span> : null}
+                            {m.citations ? <AiSourceList citations={m.citations} /> : null}
                             {m.consentBlocked ? (
                               <Link
                                 href="/drive/settings#ai-consent"
@@ -998,7 +1005,7 @@ function ViewerInner() {
                         className="input grow"
                         value={askInput}
                         onChange={(e) => setAskInput(e.target.value)}
-                        placeholder="Ask about this file…"
+                        placeholder="Ask about files in this folder…"
                       />
                       <Button
                         label={asking ? "…" : "Ask"}

@@ -101,6 +101,8 @@ No file reaches the clean bucket without a scan.
 
 **Embedding note:** Gemini embeddings go up to 3072 dimensions, but Firestore vector indexes cap at 2048, so store 768.
 
+**Ask My Files (Issue #49):** The current bounded search prepares up to six eligible files in the consented request scope, screens and masks their excerpts, and ranks the resulting authorized stored vectors against a masked question embedding by cosine similarity. Only the top six evidence chunks are sent for generation. Citation labels resolve exclusively to those chunks; missing or out-of-range labels are rejected. Current consent and source versions are rechecked before model operations and before releasing the answer. The UI displays search coverage and linked evidence, rather than implying whole-drive or whole-document coverage.
+
 **Vertex indexing (Issue #48):** A consented Ask request lazily indexes its bounded redacted excerpts (up to 3,500 UTF-8 bytes per file) using `gemini-embedding-001`, requesting 768 dimensions and rejecting truncated or malformed vectors. The `embeddings` collection stores owner and folder IDs, source version/update time, redacted-content hashes, span offsets, and native Firestore vectors, not raw document text. Matching vectors are reused without another model read. Retrievers must revalidate current consent and file ownership/version before using an indexed span. The vector index definitions in `firestore.indexes.json` require the platform owner to deploy them to dev. Generation uses the configurable `VERTEX_GENERATION_MODEL` and `VERTEX_GENERATION_LOCATION` settings; defaults are `gemini-3.5-flash` in the US multi-region.
 
 **Upload and scan pipeline**

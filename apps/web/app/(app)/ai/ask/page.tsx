@@ -11,7 +11,7 @@ import {
 } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
 import { AiConsentPrompt, useAiConsentRequest } from "@/components/ai-consent-prompt"
-import { extractExt } from "@/lib/format"
+import { AiSourceList, type AiCitation } from "@/components/ai-source-list"
 import {
   useFolders,
   useInvalidateDrive,
@@ -22,16 +22,12 @@ interface AskTurn {
   id: string
   role: "user" | "assistant"
   text: string
-  citations?: Array<{
-    fileId: string
-    fileName: string
-    detail: string
-    excerpt: string
-  }>
+  citations?: AiCitation[]
   maskedCount?: number
   ignoredCount?: number
   consentBlocked?: boolean
   consentMessage?: string | null
+  coverage?: { eligibleFiles: number; searchedFiles: number }
 }
 
 const PROMPT_SUGGESTIONS = [
@@ -81,6 +77,7 @@ function AskInner() {
             ignoredCount: res.ignoredCount,
             consentBlocked: res.consentBlocked,
             consentMessage: res.consentMessage,
+            coverage: res.coverage,
           },
         ])
       } catch (err) {
@@ -107,7 +104,7 @@ function AskInner() {
       <main className="main">
         <PageHead
           title="Ask my files"
-          sub="Consent-gated Gemini Q&A over masked excerpts. Every file read is written to the AI access log."
+          sub="Semantic search over consented, masked excerpts with linked source citations."
           cta="AI access log"
           ctaIcon="clock"
           ctaHref="/ai/log"
@@ -291,29 +288,8 @@ function AskInner() {
                       </div>
                     ) : null}
 
-                    {m.citations && m.citations.length > 0 ? (
-                      <div className="col" style={{ gap: 6, marginTop: 2 }}>
-                        <span className="xs muted">SOURCES</span>
-                        {m.citations.map((cit, idx) => (
-                          <Link
-                            key={`${cit.fileId}-${idx}`}
-                            href={`/viewer?fileId=${encodeURIComponent(cit.fileId)}`}
-                            className="glass-soft row between"
-                            style={{
-                              padding: "8px 12px",
-                              borderRadius: 12,
-                              gap: 10,
-                            }}
-                          >
-                            <div className="col" style={{ minWidth: 0, gap: 2 }}>
-                              <span className="sm m ell">{cit.fileName}</span>
-                              <span className="xs muted ell">{cit.detail}</span>
-                            </div>
-                            <Chip label={extractExt(cit.fileName)} tone="neutral" />
-                          </Link>
-                        ))}
-                      </div>
-                    ) : null}
+                    {m.coverage ? <span className="xs muted">Searched {m.coverage.searchedFiles} of {m.coverage.eligibleFiles} eligible files. Results cover indexed excerpts, not entire documents. {m.coverage.searchedFiles < m.coverage.eligibleFiles ? "Choose a narrower folder to search additional files." : ""}</span> : null}
+                    {m.citations ? <AiSourceList citations={m.citations} /> : null}
                   </div>
                 ))
               )}

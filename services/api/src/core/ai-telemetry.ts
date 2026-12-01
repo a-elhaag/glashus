@@ -1,4 +1,8 @@
-import { FieldValue, type Firestore } from "firebase-admin/firestore"
+import {
+  FieldValue,
+  type Firestore,
+  type Transaction,
+} from "firebase-admin/firestore"
 import { userCollection } from "./auth.js"
 import { appendAuditEvent } from "./audit.js"
 import {
@@ -14,6 +18,53 @@ export type AiReadScope = {
   confirmedFolderIds: string[]
 }
 
+async function readCurrentPlan(
+  db: Firestore,
+  tx: Transaction,
+  scope: AiReadScope,
+  pending: PendingAiRead[]
+) {
+  const { uid, folderId, confirmedFolderIds } = scope
+  const folderIds = [...new Set(pending.map((read) => read.folderId))]
+  const [currentUser, currentFiles, currentFolders] = await Promise.all([
+    tx.get(db.collection("users").doc(uid)),
+    Promise.all(
+      pending.map((read) =>
+        tx.get(userCollection(db, uid, "files").doc(read.fileId))
+      )
+    ),
+    Promise.all(
+      folderIds.map((id) => tx.get(userCollection(db, uid, "folders").doc(id)))
+    ),
+  ])
+  return planAiRead({
+    accountMode: currentUser.data()?.aiMode,
+    files: currentFiles.flatMap((doc) =>
+      doc.exists ? [toFileRecord(doc.id, doc.data()!)] : []
+    ),
+    folders: currentFolders.flatMap((doc) =>
+      doc.exists ? [toFolder(doc.id, doc.data()!)] : []
+    ),
+    folderId,
+    confirmedFolderIds,
+  })
+}
+
+/** Query embeddings contain only the user's question, not file contents. */
+export async function verifyAiReadScope(
+  db: Firestore,
+  scope: AiReadScope,
+  pending: PendingAiRead[]
+): Promise<boolean> {
+  return db.runTransaction(async (tx) =>
+    stageAuthorizedAiReads(
+      await readCurrentPlan(db, tx, scope, pending),
+      pending,
+      () => {}
+    )
+  )
+}
+
 /** Authorize the exact scope and append telemetry atomically before each model operation. */
 export async function commitAiReadTelemetry(
   db: Firestore,
@@ -22,33 +73,9 @@ export async function commitAiReadTelemetry(
   model: string,
   purpose: string
 ): Promise<boolean> {
-  const { uid, folderId, confirmedFolderIds } = scope
-  const folderIds = [...new Set(pending.map((read) => read.folderId))]
+  const { uid } = scope
   return db.runTransaction(async (tx) => {
-    const [currentUser, currentFiles, currentFolders] = await Promise.all([
-      tx.get(db.collection("users").doc(uid)),
-      Promise.all(
-        pending.map((read) =>
-          tx.get(userCollection(db, uid, "files").doc(read.fileId))
-        )
-      ),
-      Promise.all(
-        folderIds.map((id) =>
-          tx.get(userCollection(db, uid, "folders").doc(id))
-        )
-      ),
-    ])
-    const plan = planAiRead({
-      accountMode: currentUser.data()?.aiMode,
-      files: currentFiles.flatMap((doc) =>
-        doc.exists ? [toFileRecord(doc.id, doc.data()!)] : []
-      ),
-      folders: currentFolders.flatMap((doc) =>
-        doc.exists ? [toFolder(doc.id, doc.data()!)] : []
-      ),
-      folderId,
-      confirmedFolderIds,
-    })
+    const plan = await readCurrentPlan(db, tx, scope, pending)
     const now = new Date().toISOString()
     const staged = stageAuthorizedAiReads(
       plan,
