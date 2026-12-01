@@ -46,6 +46,10 @@ export function getQuarantinePath(uid: string, fileId: string): string {
   return `users/${uid}/quarantine/${fileId}`
 }
 
+export function getVersionQuarantinePath(uid: string, fileId: string): string {
+  return `users/${uid}/quarantine/${fileId}-next`
+}
+
 export function getCleanPath(uid: string, fileId: string): string {
   return `users/${uid}/files/${fileId}`
 }
@@ -54,14 +58,16 @@ export function getRedactedPath(uid: string, fileId: string): string {
   return `users/${uid}/redacted/${fileId}`
 }
 
-export async function createUploadSignedUrl(
-  uid: string,
-  fileId: string,
+export function getChunkPath(uid: string, hash: string): string {
+  return `users/${uid}/chunks/${hash}`
+}
+
+export async function createUploadSignedUrlAtPath(
+  objectPath: string,
   contentType: string
 ): Promise<string> {
   const env = getEnv()
   const storage = await getStorage()
-  const objectPath = getQuarantinePath(uid, fileId)
   const [url] = await storage
     .bucket(env.GCS_QUARANTINE_BUCKET)
     .file(objectPath)
@@ -72,6 +78,14 @@ export async function createUploadSignedUrl(
       contentType: contentType || "application/octet-stream",
     })
   return url
+}
+
+export function createUploadSignedUrl(
+  uid: string,
+  fileId: string,
+  contentType: string
+): Promise<string> {
+  return createUploadSignedUrlAtPath(getQuarantinePath(uid, fileId), contentType)
 }
 
 export async function createDownloadSignedUrl(
@@ -97,16 +111,13 @@ export async function createDownloadSignedUrl(
   return url
 }
 
-export async function inspectQuarantineObject(
-  uid: string,
-  fileId: string,
+export async function inspectQuarantineObjectAtPath(
+  objectPath: string,
   maxBytes = 2 * 1024 * 1024
 ): Promise<{ size: number; sample: Buffer; sha256: string; contentType: string }> {
   const env = getEnv()
   const storage = await getStorage()
-  const file = storage
-    .bucket(env.GCS_QUARANTINE_BUCKET)
-    .file(getQuarantinePath(uid, fileId))
+  const file = storage.bucket(env.GCS_QUARANTINE_BUCKET).file(objectPath)
   const [metadata] = await file.getMetadata()
   const totalSize = Number(metadata.size ?? 0)
   const contentType =
@@ -124,29 +135,84 @@ export async function inspectQuarantineObject(
   return { size: totalSize, sample, sha256, contentType }
 }
 
-export async function promoteToClean(uid: string, fileId: string): Promise<void> {
-  const env = getEnv()
-  const storage = await getStorage()
-  const src = storage
-    .bucket(env.GCS_QUARANTINE_BUCKET)
-    .file(getQuarantinePath(uid, fileId))
-  const dst = storage
-    .bucket(env.GCS_CLEAN_BUCKET)
-    .file(getCleanPath(uid, fileId))
-
-  await src.copy(dst)
-  await src.delete({ ignoreNotFound: true })
+export function inspectQuarantineObject(
+  uid: string,
+  fileId: string,
+  maxBytes = 2 * 1024 * 1024
+): Promise<{ size: number; sample: Buffer; sha256: string; contentType: string }> {
+  return inspectQuarantineObjectAtPath(getQuarantinePath(uid, fileId), maxBytes)
 }
 
-export async function deleteQuarantineObject(
+export async function promoteObjectToClean(
+  quarantinePath: string,
   uid: string,
   fileId: string
 ): Promise<void> {
   const env = getEnv()
   const storage = await getStorage()
+  const src = storage.bucket(env.GCS_QUARANTINE_BUCKET).file(quarantinePath)
+  const dst = storage.bucket(env.GCS_CLEAN_BUCKET).file(getCleanPath(uid, fileId))
+
+  await src.copy(dst)
+  await src.delete({ ignoreNotFound: true })
+}
+
+export function promoteToClean(uid: string, fileId: string): Promise<void> {
+  return promoteObjectToClean(getQuarantinePath(uid, fileId), uid, fileId)
+}
+
+export async function deleteQuarantineObjectAtPath(
+  objectPath: string
+): Promise<void> {
+  const env = getEnv()
+  const storage = await getStorage()
   await storage
     .bucket(env.GCS_QUARANTINE_BUCKET)
-    .file(getQuarantinePath(uid, fileId))
+    .file(objectPath)
+    .delete({ ignoreNotFound: true })
+}
+
+export function deleteQuarantineObject(
+  uid: string,
+  fileId: string
+): Promise<void> {
+  return deleteQuarantineObjectAtPath(getQuarantinePath(uid, fileId))
+}
+
+export async function copyCleanToChunk(
+  uid: string,
+  fileId: string,
+  hash: string
+): Promise<void> {
+  const env = getEnv()
+  const storage = await getStorage()
+  const bucket = storage.bucket(env.GCS_CLEAN_BUCKET)
+  const chunkFile = bucket.file(getChunkPath(uid, hash))
+  const [exists] = await chunkFile.exists()
+  if (exists) return
+  await bucket.file(getCleanPath(uid, fileId)).copy(chunkFile)
+}
+
+export async function copyChunkToClean(
+  uid: string,
+  hash: string,
+  fileId: string
+): Promise<void> {
+  const env = getEnv()
+  const storage = await getStorage()
+  const bucket = storage.bucket(env.GCS_CLEAN_BUCKET)
+  await bucket.file(getChunkPath(uid, hash)).copy(bucket.file(getCleanPath(uid, fileId)))
+}
+
+export async function deleteChunkObject(
+  uid: string,
+  hash: string
+): Promise<void> {
+  const env = getEnv()
+  const storage = await getStorage()
+  await storage
+    .bucket(env.GCS_CLEAN_BUCKET)
+    .file(getChunkPath(uid, hash))
     .delete({ ignoreNotFound: true })
 }
 
@@ -201,6 +267,10 @@ export async function deleteFileObjects(
     storage
       .bucket(env.GCS_QUARANTINE_BUCKET)
       .file(getQuarantinePath(uid, fileId))
+      .delete({ ignoreNotFound: true }),
+    storage
+      .bucket(env.GCS_QUARANTINE_BUCKET)
+      .file(getVersionQuarantinePath(uid, fileId))
       .delete({ ignoreNotFound: true }),
     storage
       .bucket(env.GCS_CLEAN_BUCKET)

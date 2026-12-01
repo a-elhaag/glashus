@@ -265,6 +265,37 @@ importers:
         specifier: ^5
         version: 5.9.3
 
+  services/jobs:
+    dependencies:
+      '@google-cloud/storage':
+        specifier: ^7.16.0
+        version: 7.22.0(supports-color@10.2.2)
+      '@workspace/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      firebase-admin:
+        specifier: ^13.4.0
+        version: 13.10.0(@firebase/app-compat@0.5.22)(@firebase/app@0.16.6)(supports-color@10.2.2)
+    devDependencies:
+      '@types/node':
+        specifier: ^20
+        version: 20.19.43
+      '@workspace/eslint-config':
+        specifier: workspace:*
+        version: link:../../packages/eslint-config
+      '@workspace/typescript-config':
+        specifier: workspace:*
+        version: link:../../packages/typescript-config
+      eslint:
+        specifier: ^10
+        version: 10.14.0(jiti@2.7.0)(supports-color@10.2.2)
+      tsx:
+        specifier: ^4.19.3
+        version: 4.23.15
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
 packages:
 
   '@alloc/quick-lru@5.2.0':
