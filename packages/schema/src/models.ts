@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi"
+import { MAX_EXPORT_FILES, MAX_RESTORE_BYTES } from "./constants.js"
 
 export const ErrorDetailSchema = z
   .object({
@@ -176,6 +177,12 @@ export const FileVersionSchema = z
   })
   .openapi("FileVersion")
 
+export const FileVersionListResponseSchema = z
+  .object({
+    versions: z.array(FileVersionSchema),
+  })
+  .openapi("FileVersionListResponse")
+
 export const ChunkRecordSchema = z
   .object({
     hash: z.string().min(1),
@@ -333,6 +340,25 @@ export const ExposureSummaryResponseSchema = z
   })
   .openapi("ExposureSummaryResponse")
 
+export const CleanupSuggestionSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(["duplicate", "stale", "blocked", "never_expires"]),
+  title: z.string().min(1),
+  reason: z.string().min(1),
+  reclaimBytes: z.number().int().nonnegative(),
+  actionLabel: z.string().min(1),
+  fileId: z.string().nullable(),
+  shareId: z.string().nullable(),
+}).openapi("CleanupSuggestion")
+
+export const CleanupResponseSchema = z.object({
+  suggestions: z.array(CleanupSuggestionSchema),
+  unverifiedCandidates: z.number().int().nonnegative(),
+}).openapi("CleanupResponse")
+
+export type CleanupSuggestion = z.infer<typeof CleanupSuggestionSchema>
+export type CleanupResponse = z.infer<typeof CleanupResponseSchema>
+
 export const AuditCategorySchema = z
   .enum(["files", "sharing", "ai", "security"])
   .openapi("AuditCategory")
@@ -441,7 +467,8 @@ export const CanaryListResponseSchema = z
 export const AskFilesRequestSchema = z
   .object({
     question: z.string().trim().min(1).max(2000),
-    folderId: z.string().nullable().default(null),
+    folderId: z.string().min(1).nullable().default(null),
+    confirmedFolderIds: z.array(z.string().min(1)).max(6).default([]),
   })
   .openapi("AskFilesRequest")
 
@@ -462,6 +489,7 @@ export const AskFilesResponseSchema = z
     ignoredCount: z.number().int().nonnegative(),
     consentBlocked: z.boolean(),
     consentMessage: z.string().nullable(),
+    confirmationFolders: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
   })
   .openapi("AskFilesResponse")
 
@@ -476,6 +504,26 @@ export const ExportManifestResponseSchema = z
     aiReadCount: z.number().int().nonnegative(),
   })
   .openapi("ExportManifestResponse")
+
+export const SafeExportRequestSchema = z.object({
+  fileIds: z.array(z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/)).min(1).max(MAX_EXPORT_FILES),
+}).openapi("SafeExportRequest")
+
+export const SafeExportResponseSchema = z.object({
+  exportId: z.string().min(1),
+  documents: z.array(z.object({ label: z.string(), text: z.string() })),
+  maskedCount: z.number().int().nonnegative(),
+}).openapi("SafeExportResponse")
+
+export const RestoreExportRequestSchema = z.object({
+  exportId: z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/),
+  text: z.string().min(1).max(MAX_RESTORE_BYTES),
+}).openapi("RestoreExportRequest")
+
+export const RestoreExportResponseSchema = z.object({
+  text: z.string(),
+  restoredCount: z.number().int().nonnegative(),
+}).openapi("RestoreExportResponse")
 
 export const RequestUploadUrlRequestSchema = z
   .object({
@@ -493,6 +541,14 @@ export const RequestUploadUrlResponseSchema = z
     expiresInSeconds: z.number().int().positive().openapi({ example: 60 }),
   })
   .openapi("RequestUploadUrlResponse")
+
+/** A new version keeps the file's name and folder, so only the content is described. */
+export const RequestVersionUploadRequestSchema = z
+  .object({
+    mime: z.string().min(1).default("application/octet-stream"),
+    size: z.number().int().positive(),
+  })
+  .openapi("RequestVersionUploadRequest")
 
 export const DownloadUrlResponseSchema = z
   .object({
@@ -517,6 +573,9 @@ export type UpdateFolderRequest = z.infer<typeof UpdateFolderRequestSchema>
 export type FileRecord = z.infer<typeof FileRecordSchema>
 export type UpdateFileRequest = z.infer<typeof UpdateFileRequestSchema>
 export type FileVersion = z.infer<typeof FileVersionSchema>
+export type FileVersionListResponse = z.infer<
+  typeof FileVersionListResponseSchema
+>
 export type ChunkRecord = z.infer<typeof ChunkRecordSchema>
 export type Finding = z.infer<typeof FindingSchema>
 export type FileFindingsResponse = z.infer<typeof FileFindingsResponseSchema>
@@ -544,4 +603,7 @@ export type AskFilesResponse = z.infer<typeof AskFilesResponseSchema>
 export type ExportManifestResponse = z.infer<typeof ExportManifestResponseSchema>
 export type RequestUploadUrlRequest = z.infer<typeof RequestUploadUrlRequestSchema>
 export type RequestUploadUrlResponse = z.infer<typeof RequestUploadUrlResponseSchema>
+export type RequestVersionUploadRequest = z.infer<
+  typeof RequestVersionUploadRequestSchema
+>
 export type DownloadUrlResponse = z.infer<typeof DownloadUrlResponseSchema>

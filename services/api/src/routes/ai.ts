@@ -1,6 +1,4 @@
 import { createRoute } from "@hono/zod-openapi"
-import { FieldValue } from "firebase-admin/firestore"
-import { GoogleAuth } from "google-auth-library"
 import { HTTPException } from "hono/http-exception"
 import {
   AiLogListResponseSchema,
@@ -23,10 +21,21 @@ import {
 } from "@workspace/schema"
 import { assertOwnership, requireAuth, userCollection } from "../core/auth.js"
 import { appendAuditEvent, writeAuditEvent } from "../core/audit.js"
+import { planAiRead, type PendingAiRead } from "../core/consent.js"
+import {
+  AiConsentChangedError,
+  commitAiReadTelemetry,
+} from "../core/ai-telemetry.js"
+import { indexMaskedExcerpt } from "../core/embeddings.js"
+import { getEnv } from "../core/env.js"
+import {
+  generateMaskedAnswer,
+  maskForVertex,
+  truncateUtf8,
+  MAX_CONTEXT_BYTES,
+} from "../core/vertex.js"
 import { getAdminDb } from "../core/firebase.js"
 import {
-  isTextInspectable,
-  maskAndRedactText,
   stripPromptInjection,
 } from "../core/scanner.js"
 import { toFileRecord, toFolder } from "../core/serializers.js"
@@ -156,6 +165,10 @@ const askFilesRoute = createRoute({
       description: "Consent-gated grounded response across consented Drive files",
       content: { "application/json": { schema: AskFilesResponseSchema } },
     },
+    503: {
+      description: "Sensitive-data inspection or Vertex AI unavailable",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
   },
 })
 
@@ -180,71 +193,6 @@ function toCanary(id: string, data: FirebaseFirestore.DocumentData): Canary {
     lastTriggeredAt:
       typeof data.lastTriggeredAt === "string" ? data.lastTriggeredAt : null,
     createdAt: typeof data.createdAt === "string" ? data.createdAt : now,
-  }
-}
-
-async function askVertexGemini(
-  question: string,
-  contexts: Array<{ fileName: string; text: string }>
-): Promise<string | null> {
-  const projectId = process.env.GCP_PROJECT_ID
-  if (!projectId || contexts.length === 0) return null
-
-  try {
-    const auth = new GoogleAuth({
-      scopes: ["https://www.googleapis.com/auth/cloud-platform"],
-    })
-    const client = await auth.getClient()
-    const tokenRes = await client.getAccessToken()
-    const token = tokenRes?.token
-    if (!token) return null
-
-    const endpoint = `https://us-central1-aiplatform.googleapis.com/v1/projects/${projectId}/locations/us-central1/publishers/google/models/gemini-2.5-flash:generateContent`
-    const promptContext = contexts
-      .map(
-        (ctx, idx) =>
-          `[${idx + 1}] File: ${ctx.fileName}\n${ctx.text.slice(0, 3500)}`
-      )
-      .join("\n\n")
-
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                text: `Answer the user's question concisely using only the redacted file excerpts below. Cite sources using [1], [2], etc.\n\nQuestion: ${question}\n\n${promptContext}`,
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 400,
-        },
-      }),
-    })
-
-    if (!response.ok) return null
-    const json = (await response.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> }
-      }>
-    }
-    const text =
-      json.candidates?.[0]?.content?.parts
-        ?.map((part) => part.text ?? "")
-        .join("")
-        .trim() ?? ""
-    return text || null
-  } catch {
-    return null
   }
 }
 
@@ -282,7 +230,7 @@ export function registerAiRoutes(app: ApiApp): void {
           purpose: String(d.purpose ?? "ask_my_files"),
           sentSummary: String(d.sentSummary ?? ""),
           maskedCount: typeof d.maskedCount === "number" ? d.maskedCount : 0,
-          model: String(d.model ?? "gemini-2.5-flash"),
+          model: String(d.model ?? "Unknown model"),
           time: String(d.time ?? new Date().toISOString()),
         }
       })
@@ -457,7 +405,7 @@ export function registerAiRoutes(app: ApiApp): void {
 
   app.openapi(askFilesRoute, async (c) => {
     const uid = c.get("uid")
-    const { question, folderId } = c.req.valid("json")
+    const { question, folderId, confirmedFolderIds } = c.req.valid("json")
     const db = getAdminDb()
 
     const [userSnap, foldersSnap, filesSnap] = await Promise.all([
@@ -466,11 +414,14 @@ export function registerAiRoutes(app: ApiApp): void {
       userCollection(db, uid, "files").get(),
     ])
 
-    const rawMode = userSnap.data()?.aiMode
-    const aiMode =
-      rawMode === "allow" ? "allow" : rawMode === "ask" ? "ask" : "off"
-
-    if (aiMode === "off") {
+    const plan = planAiRead({
+      accountMode: userSnap.data()?.aiMode,
+      folders: foldersSnap.docs.map((d) => toFolder(d.id, d.data())),
+      files: filesSnap.docs.map((d) => toFileRecord(d.id, d.data())),
+      folderId,
+      confirmedFolderIds,
+    })
+    if (plan.blockedReason) {
       return c.json(
         {
           answer: "",
@@ -478,63 +429,14 @@ export function registerAiRoutes(app: ApiApp): void {
           maskedCount: 0,
           ignoredCount: 0,
           consentBlocked: true,
-          consentMessage:
-            "AI access is turned off for your account. Enable Ask or Allow in Settings.",
+          consentMessage: plan.blockedReason,
+          confirmationFolders: plan.confirmationFolders,
         },
         200
       )
     }
 
-    const folders = foldersSnap.docs.map((d) => toFolder(d.id, d.data()))
-    const folderMap = new Map(folders.map((f) => [f.id, f]))
-
-    if (folderId) {
-      const targetFolder = folderMap.get(folderId)
-      if (targetFolder?.vault) {
-        return c.json(
-          {
-            answer: "",
-            citations: [],
-            maskedCount: 0,
-            ignoredCount: 0,
-            consentBlocked: true,
-            consentMessage:
-              "Vault folders are encrypted in your browser and never read by AI.",
-          },
-          200
-        )
-      }
-      if (targetFolder && targetFolder.aiConsent === "off") {
-        return c.json(
-          {
-            answer: "",
-            citations: [],
-            maskedCount: 0,
-            ignoredCount: 0,
-            consentBlocked: true,
-            consentMessage: `AI consent for "${targetFolder.name}" is off. Change it in Settings.`,
-          },
-          200
-        )
-      }
-    }
-
-    const candidateFiles = filesSnap.docs
-      .map((d) => toFileRecord(d.id, d.data()))
-      .filter((f) => {
-        if (f.trashedAt !== null || f.scanStatus !== "clean") return false
-        if (folderId && f.folderId !== folderId) return false
-        if (f.folderId) {
-          const folder = folderMap.get(f.folderId)
-          if (!folder || folder.vault || folder.aiConsent === "off") {
-            return false
-          }
-        }
-        return isTextInspectable(f.name, f.mime)
-      })
-      .slice(0, 6)
-
-    if (candidateFiles.length === 0) {
+    if (plan.candidates.length === 0) {
       return c.json(
         {
           answer:
@@ -544,100 +446,97 @@ export function registerAiRoutes(app: ApiApp): void {
           ignoredCount: 0,
           consentBlocked: false,
           consentMessage: null,
+          confirmationFolders: [],
         },
         200
       )
     }
 
-    const contexts: Array<{ fileId: string; fileName: string; text: string }> = []
+    const contexts: Array<{
+      fileId: string
+      fileName: string
+      text: string
+      redactionSpans: { start: number; end: number }[]
+    }> = []
+    const pendingReads: PendingAiRead[] = []
     const citations: AskCitation[] = []
     let totalMasked = 0
     let totalIgnored = 0
-    const now = new Date().toISOString()
-    const month = now.slice(0, 7)
-
-    for (const file of candidateFiles) {
+    for (const { file, folder } of plan.candidates) {
+      let sample: Buffer
       try {
-        const { sample } = await readCleanSample(uid, file.id, 32 * 1024)
-        const rawText = sample.toString("utf8")
-        const { cleanText, strippedCount } = stripPromptInjection(rawText)
-        const { redactedText, maskedCount } = maskAndRedactText(cleanText)
-
-        totalMasked += maskedCount
-        totalIgnored += strippedCount
-
-        const folder = file.folderId ? folderMap.get(file.folderId) : null
-        const folderName = folder?.name ?? "Drive"
-        const consentMode = folder?.aiConsent ?? aiMode
-
-        await db.collection("aiLog").doc(uid).collection("reads").add({
-          fileId: file.id,
-          fileName: file.name,
-          folderName,
-          consentMode,
-          purpose: "Ask files",
-          sentSummary: `${Math.min(redactedText.length, 3500)} chars · ${maskedCount} value(s) masked`,
-          maskedCount,
-          model: "gemini-2.5-flash",
-          time: now,
-        })
-
-        await writeAuditEvent(db, uid, {
-          action: "ai.read",
-          category: "ai",
-          title: `AI read ${file.name}`,
-          detail: `Ask my files · ${maskedCount} value(s) masked`,
-          target: file.id,
-        })
-
-        contexts.push({ fileId: file.id, fileName: file.name, text: redactedText })
-
-        const snippet =
-          redactedText
-            .split(/\r?\n/)
-            .find((line) => line.trim().length > 0)
-            ?.slice(0, 140) ?? "Clean redacted excerpt"
-
-        citations.push({
-          fileId: file.id,
-          fileName: file.name,
-          detail: `${folderName} · ${maskedCount} masked`,
-          excerpt: snippet,
-        })
+        sample = (await readCleanSample(uid, file.id, 32 * 1024)).sample
       } catch {
-        // Skip unreadable object safely
+        continue
+      }
+      const { cleanText, strippedCount } = stripPromptInjection(
+        sample.toString("utf8")
+      )
+      // DLP failure must fail closed, not silently fall back to unchecked text.
+      const masked = await maskForVertex(cleanText)
+      const text = truncateUtf8(masked.text, MAX_CONTEXT_BYTES)
+      if (!text.trim()) continue
+      const redactionSpans = masked.redactionSpans.filter((span) => span.start < text.length)
+      const maskedCount = redactionSpans.length
+      totalMasked += maskedCount
+      totalIgnored += strippedCount
+      pendingReads.push({
+        fileId: file.id, fileName: file.name, folderId: folder.id,
+        maskedCount, sentChars: text.length,
+        sourceVersion: file.currentVersion, sourceUpdatedAt: file.updatedAt,
+      })
+      contexts.push({ fileId: file.id, fileName: file.name, text, redactionSpans })
+      citations.push({
+        fileId: file.id, fileName: file.name,
+        detail: `${folder.name} · ${maskedCount} masked`,
+        excerpt: text.split(/\r?\n/).find((line) => line.trim())?.slice(0, 140) ?? "Redacted excerpt",
+      })
+    }
+
+    let answer = "Could not read any consented files for this question."
+    if (contexts.length > 0) {
+      const scope = { uid, folderId, confirmedFolderIds }
+      const maskedQuestion = await maskForVertex(question)
+      totalMasked += maskedQuestion.maskedCount
+      try {
+        // The current request is the explicit trigger for bounded lazy indexing.
+        // Each uncached embedding operation uses its own final consent/log transaction.
+        for (const [index, context] of contexts.entries()) {
+          await indexMaskedExcerpt(
+            db, scope, pendingReads[index]!, context.text, context.redactionSpans
+          )
+        }
+        const committed = await commitAiReadTelemetry(
+          db, scope, pendingReads, getEnv().VERTEX_GENERATION_MODEL, "Ask files"
+        )
+        if (!committed) throw new AiConsentChangedError()
+        answer = await generateMaskedAnswer(maskedQuestion.text, contexts)
+      } catch (error) {
+        if (!(error instanceof AiConsentChangedError)) throw error
+        return c.json(
+          {
+            answer: "",
+            citations: [],
+            maskedCount: 0,
+            ignoredCount: 0,
+            consentBlocked: true,
+            consentMessage: "AI consent or folder scope changed during this request. Submit the question again.",
+            confirmationFolders: [],
+          },
+          200
+        )
       }
     }
 
-    if (contexts.length > 0) {
-      await db
-        .collection("usage")
-        .doc(uid)
-        .collection("months")
-        .doc(month)
-        .set({ aiReads: FieldValue.increment(contexts.length) }, { merge: true })
-    }
-
-    const geminiAnswer = await askVertexGemini(
-      question,
-      contexts.map((ctx) => ({ fileName: ctx.fileName, text: ctx.text }))
-    )
-
-    const fallbackAnswer =
-      contexts.length === 0
-        ? "Could not read any consented files for this question."
-        : `Checked ${contexts.length} consented file(s) with ${totalMasked} sensitive value(s) masked: ${contexts
-            .map((ctx, i) => `[${i + 1}] ${ctx.fileName}: "${ctx.text.slice(0, 180).replace(/\s+/g, " ").trim()}"`)
-            .join(" · ")}`
-
     return c.json(
       {
-        answer: geminiAnswer ?? fallbackAnswer,
+        answer,
         citations,
         maskedCount: totalMasked,
         ignoredCount: totalIgnored,
         consentBlocked: false,
         consentMessage: null,
+        confirmationFolders: [],
       },
       200
     )

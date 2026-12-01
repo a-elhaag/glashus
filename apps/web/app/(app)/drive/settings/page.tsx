@@ -265,7 +265,7 @@ export default function SettingsPage() {
                         const mode = uiToConsent(val)
                         if (mode) {
                           void patchSettings(
-                            { aiMode: mode } as never,
+                            { aiMode: mode },
                             `Default AI mode set to ${val}`
                           )
                         }
@@ -275,7 +275,9 @@ export default function SettingsPage() {
                   ) : null}
                 </div>
                 <p className="p muted" style={{ margin: "0 0 8px" }}>
-                  Choose what Gemini may read, per folder. Masking is always on.
+                  Off blocks AI access. Ask requires approval for each question.
+                  Allow permits access to consented folders; their own settings still apply.
+                  Files outside consented folders and Vault folders are excluded.
                 </p>
 
                 {folders.length === 0 ? (
@@ -291,14 +293,16 @@ export default function SettingsPage() {
                     >
                       <Icon glyph="folder" size={16} />
                       <span className="grow sm m">{folder.name}</span>
-                      <Seg
-                        options="Off|Ask|Allow"
-                        value={consentToUi(folder.aiConsent)}
-                        onChange={(val) =>
-                          void updateFolderConsent(folder.id, folder.name, val)
-                        }
-                        aria-label={`AI consent for ${folder.name}`}
-                      />
+                      {folder.vault ? (
+                        <span className="xs muted">Vault · AI access off</span>
+                      ) : (
+                        <Seg
+                          options="Off|Ask|Allow"
+                          value={consentToUi(folder.aiConsent)}
+                          onChange={(val) => void updateFolderConsent(folder.id, folder.name, val)}
+                          aria-label={`AI consent for ${folder.name}`}
+                        />
+                      )}
                     </div>
                   ))
                 )}

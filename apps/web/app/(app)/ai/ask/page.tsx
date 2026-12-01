@@ -10,10 +10,9 @@ import {
   PageHead,
 } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
-import { glashusApi } from "@/lib/api"
+import { AiConsentPrompt, useAiConsentRequest } from "@/components/ai-consent-prompt"
 import { extractExt } from "@/lib/format"
 import {
-  unwrapApi,
   useFolders,
   useInvalidateDrive,
   useMe,
@@ -33,7 +32,6 @@ interface AskTurn {
   ignoredCount?: number
   consentBlocked?: boolean
   consentMessage?: string | null
-  folderIdUsed?: string | null
 }
 
 const PROMPT_SUGGESTIONS = [
@@ -49,29 +47,12 @@ function AskInner() {
   const { data: folders = [] } = useFolders()
   const { data: me } = useMe()
   const invalidate = useInvalidateDrive()
+  const { ask, pending, decide } = useAiConsentRequest()
 
   const [folderId, setFolderId] = React.useState<string>("")
   const [draft, setDraft] = React.useState(initialQuery)
   const [messages, setMessages] = React.useState<AskTurn[]>([])
   const [asking, setAsking] = React.useState(false)
-  const [allowingFolderId, setAllowingFolderId] = React.useState<string | null>(
-    null
-  )
-  const [toast, setToast] = React.useState<string | null>(null)
-  const didAutoAskRef = React.useRef(false)
-  const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  React.useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current)
-    }
-  }, [])
-
-  const notify = React.useCallback((msg: string) => {
-    if (timerRef.current) clearTimeout(timerRef.current)
-    setToast(msg)
-    timerRef.current = setTimeout(() => setToast(null), 3200)
-  }, [])
 
   const submitQuestion = React.useCallback(
     async (rawQuestion: string, targetFolderId: string | null) => {
@@ -84,12 +65,11 @@ function AskInner() {
       ])
       setAsking(true)
       try {
-        const res = unwrapApi(
-          await glashusApi.POST("/v1/ai/ask", {
-            body: { question: q, folderId: targetFolderId },
-          })
-        )
-        invalidate()
+        const res = await ask(q, targetFolderId)
+        if (!res) {
+          setMessages((prev) => [...prev, { id: `c-${Date.now()}`, role: "assistant", text: "Request cancelled. No files were sent to AI." }])
+          return
+        }
         setMessages((prev) => [
           ...prev,
           {
@@ -101,7 +81,6 @@ function AskInner() {
             ignoredCount: res.ignoredCount,
             consentBlocked: res.consentBlocked,
             consentMessage: res.consentMessage,
-            folderIdUsed: targetFolderId,
           },
         ])
       } catch (err) {
@@ -114,40 +93,13 @@ function AskInner() {
           },
         ])
       } finally {
+        invalidate()
         setAsking(false)
       }
     },
-    [asking, invalidate]
+    [ask, asking, invalidate]
   )
-
-  React.useEffect(() => {
-    if (initialQuery && !didAutoAskRef.current) {
-      didAutoAskRef.current = true
-      void submitQuestion(initialQuery, folderId || null)
-    }
-  }, [folderId, initialQuery, submitQuestion])
-
-  const allowFolderForAi = async (targetFolderId: string) => {
-    setAllowingFolderId(targetFolderId)
-    try {
-      unwrapApi(
-        await glashusApi.PATCH("/v1/folders/{id}", {
-          params: { path: { id: targetFolderId } },
-          body: { aiConsent: "allow" },
-        })
-      )
-      invalidate()
-      notify("Folder AI consent updated to Allow")
-    } catch (err) {
-      notify(
-        err instanceof Error ? err.message : "Could not update folder consent."
-      )
-    } finally {
-      setAllowingFolderId(null)
-    }
-  }
-
-  const aiMode = me?.user.aiMode ?? "ask"
+  const aiMode = me?.user.aiMode ?? "off"
 
   return (
     <div className="app" style={{ minHeight: 900 }}>
@@ -161,7 +113,7 @@ function AskInner() {
           ctaHref="/ai/log"
         />
 
-        {aiMode === "off" ? (
+        {me && aiMode === "off" ? (
           <div
             className="glass card row wrap between"
             style={{
@@ -211,7 +163,7 @@ function AskInner() {
               }}
             >
               <span className="sm m">All consented folders</span>
-              <Chip label={aiMode} tone={aiMode === "off" ? "accent" : "clear"} />
+              <Chip label={me ? aiMode : "Loading"} tone={aiMode === "off" ? "accent" : "clear"} />
             </button>
 
             {folders.map((fld) => {
@@ -238,8 +190,8 @@ function AskInner() {
                     <span className="sm m ell">{fld.name}</span>
                   </span>
                   <Chip
-                    label={fld.aiConsent}
-                    tone={fld.aiConsent === "off" ? "neutral" : "clear"}
+                    label={fld.vault ? "Vault · Off" : fld.aiConsent}
+                    tone={fld.vault || fld.aiConsent === "off" ? "neutral" : "clear"}
                   />
                 </button>
               )
@@ -272,6 +224,7 @@ function AskInner() {
                         label={s}
                         size="sm"
                         variant="secondary"
+                        disabled={asking || !me || aiMode === "off"}
                         onClick={() =>
                           void submitQuestion(s, folderId || null)
                         }
@@ -329,21 +282,6 @@ function AskInner() {
                             "Consent is currently set to Off for this scope."}
                         </span>
                         <div className="row" style={{ gap: 8 }}>
-                          {m.folderIdUsed ? (
-                            <Button
-                              label={
-                                allowingFolderId === m.folderIdUsed
-                                  ? "Enabling…"
-                                  : "Allow this folder"
-                              }
-                              size="sm"
-                              variant="primary"
-                              disabled={allowingFolderId !== null}
-                              onClick={() =>
-                                void allowFolderForAi(m.folderIdUsed!)
-                              }
-                            />
-                          ) : null}
                           <Button
                             label="Consent settings"
                             size="sm"
@@ -408,17 +346,13 @@ function AskInner() {
                 icon="send"
                 variant="primary"
                 type="submit"
-                disabled={asking || !draft.trim()}
+                disabled={asking || !draft.trim() || !me || aiMode === "off"}
               />
             </form>
           </section>
         </div>
 
-        {toast ? (
-          <div className="toast">
-            <Icon glyph="check" size={14} /> {toast}
-          </div>
-        ) : null}
+        {pending ? <AiConsentPrompt pending={pending} onDecision={decide} /> : null}
       </main>
     </div>
   )

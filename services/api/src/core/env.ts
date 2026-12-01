@@ -8,6 +8,8 @@ const EnvSchema = z.object({
   KMS_KEY_NAME: z.string().min(1),
   GCS_SIGNER_EMAIL: z.string().email().optional(),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
+  VERTEX_GENERATION_MODEL: z.string().regex(/^[a-z0-9.-]+$/).default("gemini-3.5-flash"),
+  VERTEX_GENERATION_LOCATION: z.string().regex(/^[a-z0-9-]+$/).default("us"),
 })
 
 export type ApiEnv = z.infer<typeof EnvSchema>
