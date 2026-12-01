@@ -255,6 +255,34 @@ test("a moved file or partially revoked scope stages no telemetry", () => {
   )
 })
 
+test("prepared content is rejected when the source version or metadata changes", () => {
+  const prepared = {
+    ...pending,
+    sourceVersion: file.currentVersion,
+    sourceUpdatedAt: file.updatedAt,
+  }
+  const changed = planAiRead({
+    ...base,
+    files: [{ ...file, currentVersion: file.currentVersion + 1 }],
+  })
+  assert.equal(
+    stageAuthorizedAiReads(changed, [prepared], () =>
+      assert.fail("Unexpected telemetry")
+    ),
+    false
+  )
+  const renamed = planAiRead({
+    ...base,
+    files: [{ ...file, updatedAt: "2026-11-29T00:00:00.000Z" }],
+  })
+  assert.equal(
+    stageAuthorizedAiReads(renamed, [prepared], () =>
+      assert.fail("Unexpected telemetry")
+    ),
+    false
+  )
+})
+
 test("an authorized final plan stages exactly one record per prepared file using final consent mode", () => {
   const plan = planAiRead({
     ...base,

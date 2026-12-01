@@ -3767,6 +3767,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Sensitive-data inspection or Vertex AI unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
