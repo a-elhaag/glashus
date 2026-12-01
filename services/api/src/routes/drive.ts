@@ -30,6 +30,7 @@ import {
   writeAuditEvent,
 } from "../core/audit.js"
 import { getAdminDb } from "../core/firebase.js"
+import { assertFolderExists, assertValidMove } from "../core/folders.js"
 import {
   isTextInspectable,
   maskAndRedactText,
@@ -83,6 +84,29 @@ const listFoldersRoute = createRoute({
   },
 })
 
+const getFolderRoute = createRoute({
+  method: "get",
+  path: "/v1/folders/{id}",
+  tags: ["Drive"],
+  security: [{ BearerAuth: [] }],
+  middleware: [requireAuth] as const,
+  request: { params: IdParamSchema },
+  responses: {
+    200: {
+      description: "Folder owned by the authenticated user",
+      content: { "application/json": { schema: FolderSchema } },
+    },
+    401: {
+      description: "Unauthorized",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: "Folder not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+  },
+})
+
 const createFolderRoute = createRoute({
   method: "post",
   path: "/v1/folders",
@@ -102,6 +126,10 @@ const createFolderRoute = createRoute({
     },
     401: {
       description: "Unauthorized",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: "Parent folder not found",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
   },
@@ -125,8 +153,12 @@ const updateFolderRoute = createRoute({
       description: "Folder updated",
       content: { "application/json": { schema: FolderSchema } },
     },
+    400: {
+      description: "Invalid input or folder move",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
     404: {
-      description: "Folder not found",
+      description: "Folder or parent folder not found",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
   },
@@ -181,6 +213,29 @@ const listFilesRoute = createRoute({
   },
 })
 
+const getFileRoute = createRoute({
+  method: "get",
+  path: "/v1/files/{id}",
+  tags: ["Drive"],
+  security: [{ BearerAuth: [] }],
+  middleware: [requireAuth] as const,
+  request: { params: IdParamSchema },
+  responses: {
+    200: {
+      description: "File owned by the authenticated user, including if trashed",
+      content: { "application/json": { schema: FileRecordSchema } },
+    },
+    401: {
+      description: "Unauthorized",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: "File not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+  },
+})
+
 const requestUploadUrlRoute = createRoute({
   method: "post",
   path: "/v1/files/upload-url",
@@ -204,6 +259,10 @@ const requestUploadUrlRoute = createRoute({
     },
     400: {
       description: "Storage quota exceeded or invalid input",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: "Folder not found",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
   },
@@ -249,7 +308,7 @@ const updateFileRoute = createRoute({
       content: { "application/json": { schema: FileRecordSchema } },
     },
     404: {
-      description: "File not found",
+      description: "File or target folder not found",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
   },
@@ -472,10 +531,26 @@ export function registerDriveRoutes(app: ApiApp): void {
     return c.json({ folders }, 200)
   })
 
+  app.openapi(getFolderRoute, async (c) => {
+    const uid = c.get("uid")
+    const { id } = c.req.valid("param")
+    const db = getAdminDb()
+    const snap = await userCollection(db, uid, "folders").doc(id).get()
+    if (!snap.exists || !snap.data()) {
+      throw new HTTPException(404, { message: "Folder not found." })
+    }
+    return c.json(toFolder(id, snap.data()!), 200)
+  })
+
   app.openapi(createFolderRoute, async (c) => {
     const uid = c.get("uid")
     const body = c.req.valid("json")
     const db = getAdminDb()
+    await assertFolderExists(
+      userCollection(db, uid, "folders"),
+      body.parentId,
+      "Parent folder not found."
+    )
     const now = new Date().toISOString()
     const ref = userCollection(db, uid, "folders").doc()
     const record = {
@@ -504,24 +579,40 @@ export function registerDriveRoutes(app: ApiApp): void {
     const { id } = c.req.valid("param")
     const body = c.req.valid("json")
     const db = getAdminDb()
-    const ref = userCollection(db, uid, "folders").doc(id)
-    const snap = await ref.get()
-    if (!snap.exists || !snap.data()) {
-      throw new HTTPException(404, { message: "Folder not found." })
-    }
+    const folders = userCollection(db, uid, "folders")
+    const ref = folders.doc(id)
 
-    const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() }
-    if (body.name !== undefined) updates.name = body.name
-    if (body.parentId !== undefined) updates.parentId = body.parentId
-    if (body.aiConsent !== undefined) updates.aiConsent = body.aiConsent
-    if (body.vault !== undefined) updates.vault = body.vault
-    // A Vault cannot retain permission that would silently reactivate later.
-    const wasVault = Boolean(snap.data()!.vault)
-    if ((body.vault ?? wasVault) || (wasVault && body.aiConsent === undefined)) {
-      updates.aiConsent = "off"
-    }
+    // One transaction, so two simultaneous moves cannot create a loop.
+    const updates = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref)
+      if (!snap.exists || !snap.data()) {
+        throw new HTTPException(404, { message: "Folder not found." })
+      }
 
-    await ref.set(updates, { merge: true })
+      if (body.parentId !== undefined && body.parentId !== null) {
+        const all = await tx.get(folders)
+        const parents = new Map(
+          all.docs.map((doc) => [doc.id, toFolder(doc.id, doc.data()).parentId])
+        )
+        assertValidMove(parents, id, body.parentId)
+      }
+
+      const changes: Record<string, unknown> = {
+        updatedAt: new Date().toISOString(),
+      }
+      if (body.name !== undefined) changes.name = body.name
+      if (body.parentId !== undefined) changes.parentId = body.parentId
+      if (body.aiConsent !== undefined) changes.aiConsent = body.aiConsent
+      if (body.vault !== undefined) changes.vault = body.vault
+      // A Vault cannot retain permission that would silently reactivate later.
+      const wasVault = Boolean(snap.data()!.vault)
+      if ((body.vault ?? wasVault) || (wasVault && body.aiConsent === undefined)) {
+        changes.aiConsent = "off"
+      }
+
+      tx.set(ref, changes, { merge: true })
+      return changes
+    })
     const updated = await ref.get()
     const folder = toFolder(id, updated.data()!)
 
@@ -550,19 +641,24 @@ export function registerDriveRoutes(app: ApiApp): void {
     }
     const folderName = String(snap.data()!.name ?? "folder")
 
-    const filesSnap = await userCollection(db, uid, "files")
-      .where("folderId", "==", id)
-      .get()
+    const [filesSnap, subfoldersSnap] = await Promise.all([
+      userCollection(db, uid, "files").where("folderId", "==", id).get(),
+      userCollection(db, uid, "folders").where("parentId", "==", id).get(),
+    ])
     const batch = db.batch()
     for (const fileDoc of filesSnap.docs) {
       batch.set(fileDoc.ref, { folderId: null }, { merge: true })
+    }
+    // Root, not the deleted folder's parent: a move must not widen AI consent.
+    for (const folderDoc of subfoldersSnap.docs) {
+      batch.set(folderDoc.ref, { parentId: null }, { merge: true })
     }
     batch.delete(ref)
     appendAuditEvent(db, batch, uid, {
       action: "folder.delete",
       category: "files",
       title: `Deleted folder ${folderName}`,
-      detail: `${filesSnap.size} item(s) moved to Drive root`,
+      detail: `${filesSnap.size + subfoldersSnap.size} item(s) moved to Drive root`,
       target: id,
     })
     await batch.commit()
@@ -594,10 +690,25 @@ export function registerDriveRoutes(app: ApiApp): void {
     return c.json({ files }, 200)
   })
 
+  app.openapi(getFileRoute, async (c) => {
+    const uid = c.get("uid")
+    const { id } = c.req.valid("param")
+    const db = getAdminDb()
+    const snap = await userCollection(db, uid, "files").doc(id).get()
+    if (!snap.exists || !snap.data()) {
+      throw new HTTPException(404, { message: "File not found." })
+    }
+    return c.json(toFileRecord(id, snap.data()!), 200)
+  })
+
   app.openapi(requestUploadUrlRoute, async (c) => {
     const uid = c.get("uid")
     const body = c.req.valid("json")
     const db = getAdminDb()
+    await assertFolderExists(
+      userCollection(db, uid, "folders"),
+      body.folderId
+    )
 
     const userSnap = await db.collection("users").doc(uid).get()
     const bytesUsed =
@@ -796,6 +907,12 @@ export function registerDriveRoutes(app: ApiApp): void {
     const snap = await ref.get()
     if (!snap.exists || !snap.data()) {
       throw new HTTPException(404, { message: "File not found." })
+    }
+    if (body.folderId !== undefined) {
+      await assertFolderExists(
+        userCollection(db, uid, "folders"),
+        body.folderId
+      )
     }
 
     const now = new Date().toISOString()
