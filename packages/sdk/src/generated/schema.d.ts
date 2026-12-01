@@ -203,6 +203,408 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ai-safe-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SafeExportRequest"];
+                };
+            };
+            responses: {
+                /** @description Tokenized copies with no private source metadata */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SafeExportResponse"];
+                    };
+                };
+                /** @description Invalid selection or restore text */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Source or export unavailable */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Inspection or storage unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ai-safe-export/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RestoreExportRequest"];
+                };
+            };
+            responses: {
+                /** @description Privately restored text using the owner's original files */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestoreExportResponse"];
+                    };
+                };
+                /** @description Invalid selection or restore text */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Source or export unavailable */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Inspection or storage unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/files/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Versions of a file owned by the authenticated user */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileVersionListResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description File not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/files/{id}/versions/upload-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RequestVersionUploadRequest"];
+                };
+            };
+            responses: {
+                /** @description 60-second signed upload URL for a new version */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RequestUploadUrlResponse"];
+                    };
+                };
+                /** @description Storage quota exceeded or invalid input */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description File not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/files/{id}/versions/complete-upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Scan finished; a blocked upload leaves the current version unchanged */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CompleteUploadResponse"];
+                    };
+                };
+                /** @description Uploaded size exceeds the declared size or storage quota */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description File or uploaded object not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/files/{id}/versions/{n}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    n: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Content of the chosen version saved as a new current version */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileRecord"];
+                    };
+                };
+                /** @description Invalid version number */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description File or version not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/folders": {
         parameters: {
             query?: never;
@@ -271,6 +673,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Parent folder not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -286,7 +697,46 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Folder owned by the authenticated user */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Folder"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Folder not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete: {
@@ -346,7 +796,16 @@ export interface paths {
                         "application/json": components["schemas"]["Folder"];
                     };
                 };
-                /** @description Folder not found */
+                /** @description Invalid input or folder move */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Folder or parent folder not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -406,64 +865,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/files/upload-url": {
+    "/v1/files/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["RequestUploadUrlRequest"];
-                };
-            };
-            responses: {
-                /** @description 60-second signed upload URL targeting quarantine bucket */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["RequestUploadUrlResponse"];
-                    };
-                };
-                /** @description Storage quota exceeded or invalid input */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/files/{id}/complete-upload": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
+        get: {
             parameters: {
                 query?: never;
                 header?: never;
@@ -474,16 +883,25 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Quarantine scan finished and file promoted or blocked */
+                /** @description File owned by the authenticated user, including if trashed */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["CompleteUploadResponse"];
+                        "application/json": components["schemas"]["FileRecord"];
                     };
                 };
-                /** @description File record or uploaded object not found */
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description File not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -494,20 +912,6 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/files/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
         put?: never;
         post?: never;
         delete: {
@@ -567,7 +971,7 @@ export interface paths {
                         "application/json": components["schemas"]["FileRecord"];
                     };
                 };
-                /** @description File not found */
+                /** @description File or target folder not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -578,6 +982,109 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/v1/files/upload-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RequestUploadUrlRequest"];
+                };
+            };
+            responses: {
+                /** @description 60-second signed upload URL targeting quarantine bucket */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RequestUploadUrlResponse"];
+                    };
+                };
+                /** @description Storage quota exceeded or invalid input */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Folder not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/files/{id}/complete-upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Quarantine scan finished and file promoted or blocked */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CompleteUploadResponse"];
+                    };
+                };
+                /** @description File record or uploaded object not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/files/{id}/restore": {
@@ -1388,8 +1895,61 @@ export interface paths {
                         "application/json": components["schemas"]["AskFilesResponse"];
                     };
                 };
+                /** @description Sensitive-data inspection or Vertex AI unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Explainable cleanup suggestions from actual file metadata, storage checksums and recent activity */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CleanupResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1597,6 +2157,69 @@ export interface components {
         };
         /** @enum {string} */
         ShareAudience: "anyone" | "specific_people";
+        SafeExportResponse: {
+            exportId: string;
+            documents: {
+                label: string;
+                text: string;
+            }[];
+            maskedCount: number;
+        };
+        SafeExportRequest: {
+            fileIds: string[];
+        };
+        RestoreExportResponse: {
+            text: string;
+            restoredCount: number;
+        };
+        RestoreExportRequest: {
+            exportId: string;
+            text: string;
+        };
+        FileVersionListResponse: {
+            versions: components["schemas"]["FileVersion"][];
+        };
+        FileVersion: {
+            version: number;
+            chunkHashes: string[];
+            size: number;
+            /** Format: date-time */
+            createdAt: string;
+            author: string;
+        };
+        RequestUploadUrlResponse: {
+            fileId: string;
+            /** Format: uri */
+            uploadUrl: string;
+            /** @example 60 */
+            expiresInSeconds: number;
+        };
+        RequestVersionUploadRequest: {
+            /** @default application/octet-stream */
+            mime: string;
+            size: number;
+        };
+        CompleteUploadResponse: {
+            file: components["schemas"]["FileRecord"];
+            findings: components["schemas"]["Finding"][];
+            blockedReason: string | null;
+        };
+        Finding: {
+            id: string;
+            /** @example IBAN */
+            type: string;
+            /** @example Line 14 */
+            location: string;
+            /** @example DE89 •••• •••• 3000 */
+            maskedValue: string;
+            /**
+             * @example regex
+             * @enum {string}
+             */
+            detector: "dlp" | "regex" | "entropy";
+            /** @default false */
+            safe: boolean;
+        };
         FolderListResponse: {
             folders: components["schemas"]["Folder"][];
         };
@@ -1625,13 +2248,6 @@ export interface components {
         FileListResponse: {
             files: components["schemas"]["FileRecord"][];
         };
-        RequestUploadUrlResponse: {
-            fileId: string;
-            /** Format: uri */
-            uploadUrl: string;
-            /** @example 60 */
-            expiresInSeconds: number;
-        };
         RequestUploadUrlRequest: {
             name: string;
             /** @default null */
@@ -1639,27 +2255,6 @@ export interface components {
             /** @default application/octet-stream */
             mime: string;
             size: number;
-        };
-        CompleteUploadResponse: {
-            file: components["schemas"]["FileRecord"];
-            findings: components["schemas"]["Finding"][];
-            blockedReason: string | null;
-        };
-        Finding: {
-            id: string;
-            /** @example IBAN */
-            type: string;
-            /** @example Line 14 */
-            location: string;
-            /** @example DE89 •••• •••• 3000 */
-            maskedValue: string;
-            /**
-             * @example regex
-             * @enum {string}
-             */
-            detector: "dlp" | "regex" | "entropy";
-            /** @default false */
-            safe: boolean;
         };
         UpdateFileRequest: {
             name?: string;
@@ -1837,6 +2432,11 @@ export interface components {
             ignoredCount: number;
             consentBlocked: boolean;
             consentMessage: string | null;
+            /** @default [] */
+            confirmationFolders: {
+                id: string;
+                name: string;
+            }[];
         };
         AskCitation: {
             fileId: string;
@@ -1848,6 +2448,23 @@ export interface components {
             question: string;
             /** @default null */
             folderId: string | null;
+            /** @default [] */
+            confirmedFolderIds: string[];
+        };
+        CleanupResponse: {
+            suggestions: components["schemas"]["CleanupSuggestion"][];
+            unverifiedCandidates: number;
+        };
+        CleanupSuggestion: {
+            id: string;
+            /** @enum {string} */
+            kind: "duplicate" | "stale" | "blocked" | "never_expires";
+            title: string;
+            reason: string;
+            reclaimBytes: number;
+            actionLabel: string;
+            fileId: string | null;
+            shareId: string | null;
         };
     };
     responses: never;

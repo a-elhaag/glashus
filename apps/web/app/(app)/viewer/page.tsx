@@ -12,19 +12,23 @@ import {
   Seg,
 } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
+import { AiConsentPrompt, useAiConsentRequest } from "@/components/ai-consent-prompt"
 import { glashusApi } from "@/lib/api"
 import { extractExt, formatBytes, formatShortDate } from "@/lib/format"
 import {
   type FileData,
   type FindingData,
+  restoreFileVersion,
   unwrapApi,
+  uploadNewFileVersion,
   useFiles,
+  useFileVersions,
   useFolders,
   useInvalidateDrive,
   useShares,
 } from "@/lib/queries"
 
-type InspectorTab = "Details" | "Access" | "Ask"
+type InspectorTab = "Details" | "Access" | "Versions" | "Ask"
 
 type PreviewKind = "image" | "pdf" | "video" | "audio" | "csv" | "text" | "other"
 
@@ -67,6 +71,7 @@ function ViewerInner() {
   const { data: folders = [] } = useFolders()
   const { data: shares = [] } = useShares()
   const invalidate = useInvalidateDrive()
+  const { ask: askWithConsent, pending: pendingConsent, decide: decideConsent } = useAiConsentRequest()
 
   const [selectedId, setSelectedId] = React.useState<string>(paramFileId ?? "")
   React.useEffect(() => {
@@ -122,6 +127,19 @@ function ViewerInner() {
   const [busyAction, setBusyAction] = React.useState<string | null>(null)
   const [toast, setToast] = React.useState<string | null>(null)
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const versionInputRef = React.useRef<HTMLInputElement | null>(null)
+  const [versionUploadStage, setVersionUploadStage] = React.useState<
+    "idle" | "uploading" | "scanning"
+  >("idle")
+  const [versionUploadProgress, setVersionUploadProgress] = React.useState(0)
+  const [versionError, setVersionError] = React.useState<string | null>(null)
+
+  const {
+    data: versions = [],
+    isLoading: versionsLoading,
+    error: versionsError,
+  } = useFileVersions(file?.id ?? null)
 
   React.useEffect(() => {
     return () => {
@@ -195,6 +213,7 @@ function ViewerInner() {
     setZoom(100)
     setRotation(0)
     setAskHistory([])
+    setVersionError(null)
     void loadSignedPreview(file)
 
     let cancelled = false
@@ -268,21 +287,76 @@ function ViewerInner() {
     }
   }
 
+  const handleUploadVersion = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const selected = e.target.files?.[0]
+    e.target.value = ""
+    if (!file || !selected || file.trashedAt) return
+
+    setVersionError(null)
+    setVersionUploadProgress(0)
+    setVersionUploadStage("uploading")
+    try {
+      const res = await uploadNewFileVersion(file.id, selected, {
+        onStage: setVersionUploadStage,
+        onProgress: setVersionUploadProgress,
+      })
+      if (res.blockedReason) {
+        setVersionError(res.blockedReason)
+        notify("New version blocked by quarantine scan")
+        return
+      }
+      invalidate()
+      void loadSignedPreview(res.file)
+      notify(`Uploaded v${res.file.currentVersion} of ${file.name}`)
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Could not upload new version."
+      setVersionError(msg)
+      notify(msg)
+    } finally {
+      setVersionUploadStage("idle")
+    }
+  }
+
+  const handleRestoreVersion = async (version: number) => {
+    if (!file) return
+    setBusyAction(`restore-${version}`)
+    setVersionError(null)
+    try {
+      const restored = await restoreFileVersion(file.id, version)
+      invalidate()
+      void loadSignedPreview(restored)
+      notify(`Restored v${version} as v${restored.currentVersion}`)
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Could not restore version."
+      setVersionError(msg)
+      notify(msg)
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
   const handleAsk = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!file || !askInput.trim() || asking) return
+    if (!file.folderId) {
+      notify("Move this file into a folder with AI consent before asking AI.")
+      return
+    }
     const q = askInput.trim()
     setAskInput("")
     const msgId = `u-${Date.now()}`
     setAskHistory((prev) => [...prev, { id: msgId, role: "user", text: q }])
     setAsking(true)
     try {
-      const res = unwrapApi(
-        await glashusApi.POST("/v1/ai/ask", {
-          body: { question: q, folderId: file.folderId },
-        })
-      )
-      invalidate()
+      const res = await askWithConsent(q, file.folderId)
+      if (!res) {
+        setAskHistory((prev) => [...prev, { id: `c-${Date.now()}`, role: "assistant", text: "Request cancelled. No files were sent to AI." }])
+        return
+      }
       setAskHistory((prev) => [
         ...prev,
         {
@@ -304,6 +378,7 @@ function ViewerInner() {
         },
       ])
     } finally {
+      invalidate()
       setAsking(false)
     }
   }
@@ -585,10 +660,15 @@ function ViewerInner() {
 
               <aside className="glass card col" style={{ gap: 14 }}>
                 <Seg
-                  options="Details|Access|Ask"
+                  options="Details|Access|Versions|Ask"
                   value={tab}
                   onChange={(val) => {
-                    if (val === "Details" || val === "Access" || val === "Ask") {
+                    if (
+                      val === "Details" ||
+                      val === "Access" ||
+                      val === "Versions" ||
+                      val === "Ask"
+                    ) {
                       setTab(val)
                     }
                   }}
@@ -713,6 +793,164 @@ function ViewerInner() {
                       ))
                     )}
                   </div>
+                ) : tab === "Versions" ? (
+                  <div className="col" style={{ gap: 10 }}>
+                    <div className="row between">
+                      <span className="sm m">
+                        Versions ({versions.length})
+                      </span>
+                      {!file.trashedAt ? (
+                        <>
+                          <input
+                            ref={versionInputRef}
+                            type="file"
+                            style={{ display: "none" }}
+                            onChange={(e) => void handleUploadVersion(e)}
+                          />
+                          <Button
+                            label={
+                              versionUploadStage === "uploading"
+                                ? `Uploading ${versionUploadProgress}%`
+                                : versionUploadStage === "scanning"
+                                  ? "Scanning…"
+                                  : "Upload new version"
+                            }
+                            icon="upload"
+                            size="sm"
+                            variant="primary"
+                            disabled={
+                              versionUploadStage !== "idle" ||
+                              busyAction !== null
+                            }
+                            onClick={() => versionInputRef.current?.click()}
+                          />
+                        </>
+                      ) : null}
+                    </div>
+
+                    {versionUploadStage !== "idle" ? (
+                      <div
+                        className="glass-soft col"
+                        style={{ padding: 10, borderRadius: 12, gap: 6 }}
+                      >
+                        <div className="row between xs muted">
+                          <span>
+                            {versionUploadStage === "uploading"
+                              ? "Uploading to quarantine…"
+                              : "Scanning for malware & sensitive data…"}
+                          </span>
+                          <span>
+                            {versionUploadStage === "uploading"
+                              ? `${versionUploadProgress}%`
+                              : "Scanning"}
+                          </span>
+                        </div>
+                        <div
+                          style={{
+                            height: 4,
+                            borderRadius: 999,
+                            background: "var(--line)",
+                            overflow: "hidden",
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: `${
+                                versionUploadStage === "scanning"
+                                  ? 100
+                                  : versionUploadProgress
+                              }%`,
+                              height: "100%",
+                              background: "var(--accent)",
+                              transition: "width 140ms ease",
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {versionError ? (
+                      <div
+                        className="glass-soft col"
+                        style={{
+                          padding: 10,
+                          borderRadius: 12,
+                          gap: 4,
+                          borderColor: "rgba(217,119,6,0.4)",
+                        }}
+                      >
+                        <span className="xs m">Upload / scan blocked</span>
+                        <span className="xs muted">{versionError}</span>
+                      </div>
+                    ) : null}
+
+                    {versionsLoading ? (
+                      <span className="sm muted">Loading versions…</span>
+                    ) : versionsError ? (
+                      <span className="sm muted">
+                        Could not load version history.
+                      </span>
+                    ) : versions.length === 0 ? (
+                      <span className="sm muted">
+                        No versions recorded yet.
+                      </span>
+                    ) : (
+                      <div
+                        className="col"
+                        style={{ gap: 8, maxHeight: 360, overflowY: "auto" }}
+                      >
+                        {[...versions]
+                          .sort((a, b) => b.version - a.version)
+                          .map((v) => {
+                            const isCurrent =
+                              v.version === file.currentVersion
+                            const restoring =
+                              busyAction === `restore-${v.version}`
+                            return (
+                              <div
+                                key={v.version}
+                                className="glass-soft col"
+                                style={{
+                                  padding: 10,
+                                  borderRadius: 12,
+                                  gap: 6,
+                                }}
+                              >
+                                <div className="row between">
+                                  <div className="row" style={{ gap: 8 }}>
+                                    <span className="sm m">v{v.version}</span>
+                                    {isCurrent ? (
+                                      <Chip label="Current" tone="clear" />
+                                    ) : null}
+                                  </div>
+                                  {!isCurrent && !file.trashedAt ? (
+                                    <Button
+                                      label={
+                                        restoring ? "Restoring…" : "Restore"
+                                      }
+                                      size="sm"
+                                      variant="secondary"
+                                      icon="undo"
+                                      disabled={
+                                        busyAction !== null ||
+                                        versionUploadStage !== "idle"
+                                      }
+                                      onClick={() =>
+                                        void handleRestoreVersion(v.version)
+                                      }
+                                    />
+                                  ) : null}
+                                </div>
+                                <span className="xs muted">
+                                  {formatBytes(v.size)} ·{" "}
+                                  {formatShortDate(v.createdAt)}
+                                </span>
+                              </div>
+                            )
+                          })}
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <div className="col" style={{ gap: 10 }}>
                     <span className="xs muted">
@@ -783,6 +1021,7 @@ function ViewerInner() {
             <Icon glyph="check" size={14} /> {toast}
           </div>
         ) : null}
+        {pendingConsent ? <AiConsentPrompt pending={pendingConsent} onDecision={decideConsent} /> : null}
       </main>
     </div>
   )

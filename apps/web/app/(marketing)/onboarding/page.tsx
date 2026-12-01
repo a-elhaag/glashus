@@ -60,7 +60,7 @@ export default function OnboardingPage() {
   const invalidateDrive = useInvalidateDrive()
 
   const [step, setStep] = React.useState<StepNumber>(1)
-  const [aiMode, setAiMode] = React.useState<"off" | "ask" | "allow">("ask")
+  const [aiMode, setAiMode] = React.useState<"off" | "ask" | "allow">("off")
   const [uploading, setUploading] = React.useState(false)
   const [uploadProgress, setUploadProgress] = React.useState(0)
   const [scanResult, setScanResult] = React.useState<CompleteResult | null>(null)

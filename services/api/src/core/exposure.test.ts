@@ -154,6 +154,7 @@ test("AI permissions affect the score and disabling consent improves it", () => 
 
 test("vault, missing folder, blocked, trashed and unsupported files are excluded from AI scope", () => {
   for (const input of [
+    { ...base, files: [{ ...file, folderId: null }] },
     { ...base, folders: [{ ...folder, vault: true }] },
     { ...base, folders: [] },
     { ...base, files: [{ ...file, scanStatus: "blocked" as const }] },

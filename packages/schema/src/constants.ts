@@ -7,3 +7,7 @@ export const MAX_VERSIONS_PER_FILE = 20
 export const VERSION_RETENTION_DAYS = 90
 export const FASTCDC_TARGET_CHUNK_BYTES = 1024 * 1024 // ~1 MB
 export const PACK_TARGET_BYTES = 16 * 1024 * 1024 // ~16 MB
+export const MAX_EXPORT_FILES = 8
+export const MAX_EXPORT_FILE_BYTES = 64 * 1024
+export const MAX_EXPORT_BYTES = 256 * 1024
+export const MAX_RESTORE_BYTES = 512 * 1024
