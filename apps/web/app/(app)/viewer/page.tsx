@@ -288,7 +288,6 @@ function ViewerInner() {
         setAskHistory((prev) => [...prev, { id: `c-${Date.now()}`, role: "assistant", text: "Request cancelled. No files were sent to AI." }])
         return
       }
-      invalidate()
       setAskHistory((prev) => [
         ...prev,
         {
@@ -310,6 +309,7 @@ function ViewerInner() {
         },
       ])
     } finally {
+      invalidate()
       setAsking(false)
     }
   }

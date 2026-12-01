@@ -95,6 +95,8 @@ export type PendingAiRead = {
   fileName: string
   maskedCount: number
   sentChars: number
+  sourceVersion?: number
+  sourceUpdatedAt?: string
 }
 
 export function stageAuthorizedAiReads(
@@ -117,9 +119,16 @@ export function stageAuthorizedAiReads(
   )
     return false
   if (
-    pending.some(
-      (read) => approved.get(read.fileId)?.folder.id !== read.folderId
-    )
+    pending.some((read) => {
+      const candidate = approved.get(read.fileId)
+      return (
+        candidate?.folder.id !== read.folderId ||
+        (read.sourceVersion !== undefined &&
+          candidate?.file.currentVersion !== read.sourceVersion) ||
+        (read.sourceUpdatedAt !== undefined &&
+          candidate?.file.updatedAt !== read.sourceUpdatedAt)
+      )
+    })
   )
     return false
   for (const read of pending) {

@@ -101,6 +101,8 @@ No file reaches the clean bucket without a scan.
 
 **Embedding note:** Gemini embeddings go up to 3072 dimensions, but Firestore vector indexes cap at 2048, so store 768.
 
+**Vertex indexing (Issue #48):** A consented Ask request lazily indexes its bounded redacted excerpts (up to 3,500 UTF-8 bytes per file) using `gemini-embedding-001`, requesting 768 dimensions and rejecting truncated or malformed vectors. The `embeddings` collection stores owner and folder IDs, source version/update time, redacted-content hashes, span offsets, and native Firestore vectors, not raw document text. Matching vectors are reused without another model read. Retrievers must revalidate current consent and file ownership/version before using an indexed span. The vector index definitions in `firestore.indexes.json` require the platform owner to deploy them to dev. Generation uses the configurable `VERTEX_GENERATION_MODEL` and `VERTEX_GENERATION_LOCATION` settings; defaults are `gemini-3.5-flash` in the US multi-region.
+
 **Upload and scan pipeline**
 
 1. The browser asks the API for an upload URL. The API checks the JWT, the storage quota and the file size.
