@@ -6,6 +6,7 @@ import { useAuth } from "@/components/providers"
 import { glashusApi } from "@/lib/api"
 
 export type FileData = components["schemas"]["FileRecord"]
+export type FileVersionData = components["schemas"]["FileVersion"]
 export type FindingData = components["schemas"]["Finding"]
 export type ShareData = components["schemas"]["ShareRecord"]
 export type AuditEventData = components["schemas"]["AuditEvent"]
@@ -119,6 +120,22 @@ export function useCanaries() {
   })
 }
 
+export function useFileVersions(fileId: string | null) {
+  const { user } = useAuth()
+  return useQuery({
+    queryKey: ["versions", user?.uid, fileId],
+    enabled: Boolean(user && fileId),
+    queryFn: async () => {
+      if (!fileId) return []
+      return unwrapApi(
+        await glashusApi.GET("/v1/files/{id}/versions", {
+          params: { path: { id: fileId } },
+        })
+      ).versions
+    },
+  })
+}
+
 export function useInvalidateDrive() {
   const queryClient = useQueryClient()
   return () => {
@@ -131,6 +148,7 @@ export function useInvalidateDrive() {
     void queryClient.invalidateQueries({ queryKey: ["ai-log"] })
     void queryClient.invalidateQueries({ queryKey: ["canaries"] })
     void queryClient.invalidateQueries({ queryKey: ["cleanup"] })
+    void queryClient.invalidateQueries({ queryKey: ["versions"] })
   }
 }
 
@@ -192,6 +210,45 @@ export async function uploadFileToGlashus(
   return unwrapApi(
     await glashusApi.POST("/v1/files/{id}/complete-upload", {
       params: { path: { id: fileId } },
+    })
+  )
+}
+
+export async function uploadNewFileVersion(
+  fileId: string,
+  file: File,
+  callbacks?: {
+    onStage?: (stage: "uploading" | "scanning") => void
+    onProgress?: (percent: number) => void
+  }
+) {
+  const contentType = file.type || "application/octet-stream"
+  callbacks?.onStage?.("uploading")
+
+  const { uploadUrl } = unwrapApi(
+    await glashusApi.POST("/v1/files/{id}/versions/upload-url", {
+      params: { path: { id: fileId } },
+      body: {
+        mime: contentType,
+        size: Math.max(1, file.size),
+      },
+    })
+  )
+
+  await putFileWithProgress(uploadUrl, file, contentType, callbacks?.onProgress)
+  callbacks?.onStage?.("scanning")
+
+  return unwrapApi(
+    await glashusApi.POST("/v1/files/{id}/versions/complete-upload", {
+      params: { path: { id: fileId } },
+    })
+  )
+}
+
+export async function restoreFileVersion(fileId: string, version: number) {
+  return unwrapApi(
+    await glashusApi.POST("/v1/files/{id}/versions/{n}/restore", {
+      params: { path: { id: fileId, n: version } },
     })
   )
 }
