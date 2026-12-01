@@ -44,16 +44,33 @@ import {
   toFolder,
 } from "../core/serializers.js"
 import {
+  copyChunkToClean,
+  copyCleanToChunk,
   createDownloadSignedUrl,
   createUploadSignedUrl,
+  createUploadSignedUrlAtPath,
+  deleteChunkObject,
   deleteFileObjects,
   deleteQuarantineObject,
+  deleteQuarantineObjectAtPath,
   getCleanPath,
+  getVersionQuarantinePath,
   inspectQuarantineObject,
+  inspectQuarantineObjectAtPath,
+  promoteObjectToClean,
   promoteToClean,
   readCleanSample,
   writeRedactedToClean,
 } from "../core/storage.js"
+import {
+  adjustBytesUsed,
+  computeNextVersion,
+  decrementChunkRefs,
+  incrementChunkRefInTx,
+  isWholeFileDuplicate,
+  selectVersionsOverCap,
+  toFileVersion,
+} from "../core/versions.js"
 import type { ApiApp } from "./me.js"
 
 const IdParamSchema = z.object({
@@ -606,13 +623,20 @@ async function permanentlyDeleteFile(uid: string, fileId: string): Promise<numbe
 
   await deleteFileObjects(uid, fileId)
 
-  const [findingsSnap, sharesSnap] = await Promise.all([
+  const [findingsSnap, versionsSnap, sharesSnap] = await Promise.all([
     db.collection("files").doc(fileId).collection("findings").get(),
+    db.collection("files").doc(fileId).collection("versions").get(),
     db.collection("shares").where("fileId", "==", fileId).get(),
   ])
 
+  const chunkHashesToRelease: string[] = []
   const batch = db.batch()
   for (const doc of findingsSnap.docs) {
+    batch.delete(doc.ref)
+  }
+  for (const doc of versionsSnap.docs) {
+    const version = toFileVersion(doc.id, doc.data())
+    chunkHashesToRelease.push(...version.chunkHashes)
     batch.delete(doc.ref)
   }
   const now = new Date().toISOString()
@@ -623,6 +647,8 @@ async function permanentlyDeleteFile(uid: string, fileId: string): Promise<numbe
   }
   batch.delete(fileRef)
   await batch.commit()
+
+  await decrementChunkRefs(db, uid, chunkHashesToRelease, deleteChunkObject)
 
   if (countedBytes > 0) {
     const userRef = db.collection("users").doc(uid)
@@ -644,17 +670,435 @@ async function permanentlyDeleteFile(uid: string, fileId: string): Promise<numbe
 }
 
 export function registerDriveRoutes(app: ApiApp): void {
-  // Contract only: listed in the OpenAPI file, with handlers still to come.
-  // `middleware` is dropped because it is not part of the OpenAPI document.
-  for (const route of [
-    listVersionsRoute,
-    requestVersionUploadRoute,
-    completeVersionUploadRoute,
-    restoreVersionRoute,
-  ]) {
-    const documented = { ...route, middleware: undefined }
-    app.openAPIRegistry.registerPath(documented)
-  }
+  app.openapi(listVersionsRoute, async (c) => {
+    const uid = c.get("uid")
+    const { id } = c.req.valid("param")
+    const db = getAdminDb()
+    const fileSnap = await userCollection(db, uid, "files").doc(id).get()
+    if (!fileSnap.exists || !fileSnap.data()) {
+      throw new HTTPException(404, { message: "File not found." })
+    }
+
+    const versionsSnap = await db
+      .collection("files")
+      .doc(id)
+      .collection("versions")
+      .get()
+    const versions = versionsSnap.docs
+      .map((doc) => toFileVersion(doc.id, doc.data()))
+      .sort((a, b) => b.version - a.version)
+
+    return c.json({ versions }, 200)
+  })
+
+  app.openapi(requestVersionUploadRoute, async (c) => {
+    const uid = c.get("uid")
+    const { id } = c.req.valid("param")
+    const body = c.req.valid("json")
+    const db = getAdminDb()
+
+    const fileRef = userCollection(db, uid, "files").doc(id)
+    const [fileSnap, userSnap] = await Promise.all([
+      fileRef.get(),
+      db.collection("users").doc(uid).get(),
+    ])
+    if (!fileSnap.exists || !fileSnap.data()) {
+      throw new HTTPException(404, { message: "File not found." })
+    }
+    const fileData = fileSnap.data()!
+    if (fileData.trashedAt) {
+      throw new HTTPException(400, {
+        message: "Cannot upload a new version to a trashed file.",
+      })
+    }
+
+    const bytesUsed =
+      typeof userSnap.data()?.bytesUsed === "number"
+        ? userSnap.data()!.bytesUsed
+        : 0
+    const previousSize =
+      fileData.scanStatus === "clean" && typeof fileData.size === "number"
+        ? fileData.size
+        : 0
+    if (bytesUsed - previousSize + body.size > FREE_STORAGE_QUOTA_BYTES) {
+      throw new HTTPException(400, {
+        message: "Storage quota exceeded (10 GiB free limit).",
+      })
+    }
+
+    const mime = body.mime || "application/octet-stream"
+    const now = new Date().toISOString()
+    await fileRef.set(
+      {
+        pendingVersionUpload: {
+          mime,
+          size: body.size,
+          requestedAt: now,
+        },
+        updatedAt: now,
+      },
+      { merge: true }
+    )
+
+    const uploadUrl = await createUploadSignedUrlAtPath(
+      getVersionQuarantinePath(uid, id),
+      mime
+    )
+
+    return c.json(
+      {
+        fileId: id,
+        uploadUrl,
+        expiresInSeconds: SIGNED_URL_TTL_SECONDS,
+      },
+      200
+    )
+  })
+
+  app.openapi(completeVersionUploadRoute, async (c) => {
+    const uid = c.get("uid")
+    const { id } = c.req.valid("param")
+    const db = getAdminDb()
+    const fileRef = userCollection(db, uid, "files").doc(id)
+    const fileSnap = await fileRef.get()
+    if (!fileSnap.exists || !fileSnap.data()) {
+      throw new HTTPException(404, { message: "File not found." })
+    }
+
+    const fileData = fileSnap.data()!
+    const pending = fileData.pendingVersionUpload as
+      | { mime?: string; size?: number }
+      | undefined
+    if (!pending || typeof pending.size !== "number") {
+      throw new HTTPException(404, {
+        message: "No pending version upload found.",
+      })
+    }
+
+    const quarantinePath = getVersionQuarantinePath(uid, id)
+    let inspected: Awaited<ReturnType<typeof inspectQuarantineObject>>
+    try {
+      inspected = await inspectQuarantineObjectAtPath(quarantinePath)
+    } catch {
+      throw new HTTPException(404, {
+        message: "Uploaded object not found in quarantine.",
+      })
+    }
+
+    const filename = String(fileData.name ?? "file")
+    const mime = String(pending.mime ?? fileData.mime ?? inspected.contentType)
+    const userSnap = await db.collection("users").doc(uid).get()
+    const bytesUsed =
+      typeof userSnap.data()?.bytesUsed === "number"
+        ? userSnap.data()!.bytesUsed
+        : 0
+    const previousSize =
+      fileData.scanStatus === "clean" && typeof fileData.size === "number"
+        ? fileData.size
+        : 0
+
+    if (
+      inspected.size > pending.size ||
+      bytesUsed - previousSize + inspected.size > FREE_STORAGE_QUOTA_BYTES
+    ) {
+      await deleteQuarantineObjectAtPath(quarantinePath)
+      await fileRef.set(
+        { pendingVersionUpload: FieldValue.delete() },
+        { merge: true }
+      )
+      await writeAuditEvent(db, uid, {
+        action: "file.upload_rejected",
+        category: "security",
+        title: `Rejected version upload for ${filename}`,
+        detail: "Uploaded object size exceeded declared size or storage quota.",
+        target: id,
+      })
+      throw new HTTPException(400, {
+        message: "Uploaded object exceeds declared size or storage quota.",
+      })
+    }
+
+    const scanResult = await scanBuffer(filename, mime, inspected.sample)
+    const now = new Date().toISOString()
+
+    if (scanResult.malware) {
+      await deleteQuarantineObjectAtPath(quarantinePath)
+      await fileRef.set(
+        {
+          pendingVersionUpload: FieldValue.delete(),
+          updatedAt: now,
+        },
+        { merge: true }
+      )
+      await writeAuditEvent(db, uid, {
+        action: "scan.blocked",
+        category: "security",
+        title: `Blocked version upload for ${filename}`,
+        detail: scanResult.blockedReason ?? "Malware detected in quarantine.",
+        target: id,
+      })
+
+      const unchangedSnap = await fileRef.get()
+      return c.json(
+        {
+          file: toFileRecord(id, unchangedSnap.data()!),
+          findings: [],
+          blockedReason: scanResult.blockedReason,
+        },
+        200
+      )
+    }
+
+    const currentFile = toFileRecord(id, fileData)
+    if (isWholeFileDuplicate(currentFile.sha256, inspected.sha256)) {
+      await deleteQuarantineObjectAtPath(quarantinePath)
+      await fileRef.set(
+        {
+          pendingVersionUpload: FieldValue.delete(),
+          updatedAt: now,
+        },
+        { merge: true }
+      )
+      const existingFindings = await db
+        .collection("files")
+        .doc(id)
+        .collection("findings")
+        .get()
+      const updatedSnap = await fileRef.get()
+      return c.json(
+        {
+          file: toFileRecord(id, updatedSnap.data()!),
+          findings: existingFindings.docs.map((doc) =>
+            toFinding(doc.id, doc.data())
+          ),
+          blockedReason: null,
+        },
+        200
+      )
+    }
+
+    const existingChunkSnap = await userCollection(db, uid, "chunks")
+      .doc(inspected.sha256)
+      .get()
+    if (existingChunkSnap.exists) {
+      await deleteQuarantineObjectAtPath(quarantinePath)
+      await copyChunkToClean(uid, inspected.sha256, id)
+    } else {
+      await promoteObjectToClean(quarantinePath, uid, id)
+      await copyCleanToChunk(uid, id, inspected.sha256)
+    }
+
+    const nextVersion = computeNextVersion(currentFile.currentVersion)
+    const findingsCol = db.collection("files").doc(id).collection("findings")
+    const versionsCol = db.collection("files").doc(id).collection("versions")
+    const [existingFindings, existingVersions] = await Promise.all([
+      findingsCol.get(),
+      versionsCol.get(),
+    ])
+
+    await db.runTransaction(async (tx) => {
+      await incrementChunkRefInTx(tx, db, uid, inspected.sha256, inspected.size)
+      const userDoc = await tx.get(db.collection("users").doc(uid))
+      const currentBytes =
+        typeof userDoc.data()?.bytesUsed === "number"
+          ? userDoc.data()!.bytesUsed
+          : 0
+      tx.set(
+        db.collection("users").doc(uid),
+        {
+          bytesUsed: adjustBytesUsed(currentBytes, previousSize, inspected.size),
+        },
+        { merge: true }
+      )
+      tx.set(versionsCol.doc(String(nextVersion)), {
+        version: nextVersion,
+        chunkHashes: [inspected.sha256],
+        size: inspected.size,
+        createdAt: now,
+        author: uid,
+      })
+      tx.set(
+        fileRef,
+        {
+          currentVersion: nextVersion,
+          scanStatus: "clean",
+          mime,
+          size: inspected.size,
+          sha256: inspected.sha256,
+          findingCount: scanResult.findings.length,
+          pendingVersionUpload: FieldValue.delete(),
+          updatedAt: now,
+        },
+        { merge: true }
+      )
+    })
+
+    const batch = db.batch()
+    for (const oldDoc of existingFindings.docs) {
+      batch.delete(oldDoc.ref)
+    }
+    for (const finding of scanResult.findings) {
+      batch.set(findingsCol.doc(finding.id), {
+        type: finding.type,
+        location: finding.location,
+        maskedValue: finding.maskedValue,
+        detector: finding.detector,
+        safe: false,
+      })
+    }
+    const allVersions = [
+      ...existingVersions.docs.map((doc) => toFileVersion(doc.id, doc.data())),
+      {
+        version: nextVersion,
+        chunkHashes: [inspected.sha256],
+        size: inspected.size,
+        createdAt: now,
+        author: uid,
+      },
+    ]
+    const overCap = selectVersionsOverCap(allVersions, nextVersion)
+    const releaseHashes: string[] = []
+    for (const oldVersion of overCap) {
+      batch.delete(versionsCol.doc(String(oldVersion.version)))
+      releaseHashes.push(...oldVersion.chunkHashes)
+    }
+    await batch.commit()
+
+    await decrementChunkRefs(db, uid, releaseHashes, deleteChunkObject)
+
+    await writeAuditEvent(db, uid, {
+      action: "file.version_created",
+      category: "files",
+      title: `Uploaded v${nextVersion} of ${filename}`,
+      detail:
+        scanResult.findings.length > 0
+          ? `Clean · ${scanResult.findings.length} sensitive finding(s) masked`
+          : "Clean after quarantine scan",
+      target: id,
+    })
+
+    const updatedSnap = await fileRef.get()
+    return c.json(
+      {
+        file: toFileRecord(id, updatedSnap.data()!),
+        findings: scanResult.findings,
+        blockedReason: null,
+      },
+      200
+    )
+  })
+
+  app.openapi(restoreVersionRoute, async (c) => {
+    const uid = c.get("uid")
+    const { id, n } = c.req.valid("param")
+    const db = getAdminDb()
+
+    const fileRef = userCollection(db, uid, "files").doc(id)
+    const versionsCol = db.collection("files").doc(id).collection("versions")
+    const [fileSnap, targetVersionSnap] = await Promise.all([
+      fileRef.get(),
+      versionsCol.doc(String(n)).get(),
+    ])
+    if (!fileSnap.exists || !fileSnap.data()) {
+      throw new HTTPException(404, { message: "File not found." })
+    }
+    if (!targetVersionSnap.exists || !targetVersionSnap.data()) {
+      throw new HTTPException(404, { message: "Version not found." })
+    }
+
+    const currentFile = toFileRecord(id, fileSnap.data()!)
+    const targetVersion = toFileVersion(
+      targetVersionSnap.id,
+      targetVersionSnap.data()!
+    )
+    const targetHash = targetVersion.chunkHashes[0]
+    if (!targetHash) {
+      throw new HTTPException(404, {
+        message: "Version content is unavailable.",
+      })
+    }
+
+    if (targetHash !== currentFile.sha256) {
+      await copyChunkToClean(uid, targetHash, id)
+    }
+
+    const now = new Date().toISOString()
+    const nextVersion = computeNextVersion(currentFile.currentVersion)
+    const previousSize =
+      currentFile.scanStatus === "clean" ? currentFile.size : 0
+    const existingVersions = await versionsCol.get()
+
+    await db.runTransaction(async (tx) => {
+      await incrementChunkRefInTx(tx, db, uid, targetHash, targetVersion.size)
+      const userDoc = await tx.get(db.collection("users").doc(uid))
+      const currentBytes =
+        typeof userDoc.data()?.bytesUsed === "number"
+          ? userDoc.data()!.bytesUsed
+          : 0
+      tx.set(
+        db.collection("users").doc(uid),
+        {
+          bytesUsed: adjustBytesUsed(
+            currentBytes,
+            previousSize,
+            targetVersion.size
+          ),
+        },
+        { merge: true }
+      )
+      tx.set(versionsCol.doc(String(nextVersion)), {
+        version: nextVersion,
+        chunkHashes: targetVersion.chunkHashes,
+        size: targetVersion.size,
+        createdAt: now,
+        author: uid,
+      })
+      tx.set(
+        fileRef,
+        {
+          currentVersion: nextVersion,
+          size: targetVersion.size,
+          sha256: targetHash,
+          scanStatus: "clean",
+          updatedAt: now,
+        },
+        { merge: true }
+      )
+    })
+
+    const allVersions = [
+      ...existingVersions.docs.map((doc) => toFileVersion(doc.id, doc.data())),
+      {
+        version: nextVersion,
+        chunkHashes: targetVersion.chunkHashes,
+        size: targetVersion.size,
+        createdAt: now,
+        author: uid,
+      },
+    ]
+    const overCap = selectVersionsOverCap(allVersions, nextVersion)
+    if (overCap.length > 0) {
+      const batch = db.batch()
+      const releaseHashes: string[] = []
+      for (const oldVersion of overCap) {
+        batch.delete(versionsCol.doc(String(oldVersion.version)))
+        releaseHashes.push(...oldVersion.chunkHashes)
+      }
+      await batch.commit()
+      await decrementChunkRefs(db, uid, releaseHashes, deleteChunkObject)
+    }
+
+    await writeAuditEvent(db, uid, {
+      action: "file.version_restored",
+      category: "files",
+      title: `Restored ${currentFile.name} to v${n} (saved as v${nextVersion})`,
+      detail: `Saved content from version ${n} as v${nextVersion}`,
+      target: id,
+    })
+
+    const updatedSnap = await fileRef.get()
+    return c.json(toFileRecord(id, updatedSnap.data()!), 200)
+  })
 
   app.openapi(listFoldersRoute, async (c) => {
     const uid = c.get("uid")
@@ -974,8 +1418,10 @@ export function registerDriveRoutes(app: ApiApp): void {
     }
 
     await promoteToClean(uid, id)
+    await copyCleanToChunk(uid, id, inspected.sha256)
 
     const findingsCol = db.collection("files").doc(id).collection("findings")
+    const versionsCol = db.collection("files").doc(id).collection("versions")
     const existingFindings = await findingsCol.get()
     const batch = db.batch()
     for (const oldDoc of existingFindings.docs) {
@@ -990,6 +1436,13 @@ export function registerDriveRoutes(app: ApiApp): void {
         safe: false,
       })
     }
+    batch.set(versionsCol.doc("1"), {
+      version: 1,
+      chunkHashes: [inspected.sha256],
+      size: inspected.size,
+      createdAt: now,
+      author: uid,
+    })
     batch.set(
       fileRef,
       {
@@ -1003,13 +1456,14 @@ export function registerDriveRoutes(app: ApiApp): void {
     )
     await batch.commit()
 
-    await db
-      .collection("users")
-      .doc(uid)
-      .set(
+    await db.runTransaction(async (tx) => {
+      await incrementChunkRefInTx(tx, db, uid, inspected.sha256, inspected.size)
+      tx.set(
+        db.collection("users").doc(uid),
         { bytesUsed: FieldValue.increment(inspected.size) },
         { merge: true }
       )
+    })
 
     await writeAuditEvent(db, uid, {
       action: "file.upload",
