@@ -80,6 +80,16 @@ export function identifyDevice({
   }
 }
 
+/** Reads the device from a request, given a way to get its headers. */
+export function requestDevice(
+  header: (name: string) => string | undefined
+): Device {
+  return identifyDevice({
+    userAgent: header("user-agent"),
+    forwardedFor: header("x-forwarded-for"),
+  })
+}
+
 /**
  * Stores a device the first time it appears and returns when that was, for
  * `detectMassChange`. An account's first device is returned as long known (0),
