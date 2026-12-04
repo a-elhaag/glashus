@@ -18,6 +18,7 @@ function memoryDb() {
   const documents = new Map<string, Data>()
   let nextId = 0
   const reads = { events: 0 }
+  const hooks = { afterEventRead: async () => {} }
   const children = (path: string) =>
     [...documents].filter(
       ([key]) =>
@@ -39,6 +40,7 @@ function memoryDb() {
     where: (field: string, _operator: ">=", value: string) => ({
       get: async () => {
         reads.events += 1
+        await hooks.afterEventRead()
         return snapshot(
           children(path).filter(([, data]) => String(data[field]) >= value)
         )
@@ -52,13 +54,18 @@ function memoryDb() {
     update: (ref: { path: string }, data: Data) =>
       documents.set(ref.path, { ...documents.get(ref.path), ...data }),
   }
+  // Like Firestore, never lets two transactions on a record overlap.
+  let queue: Promise<unknown> = Promise.resolve()
   const db = {
     collection,
-    runTransaction: <T>(run: (t: never) => Promise<T>) =>
-      run(transaction as never),
+    runTransaction: <T>(run: (t: never) => Promise<T>) => {
+      const result = queue.then(() => run(transaction as never))
+      queue = result.catch(() => {})
+      return result
+    },
   } as unknown as Firestore
 
-  return { db, documents, transaction, reads }
+  return { db, documents, transaction, reads, hooks }
 }
 
 const owner = identifyDevice({
@@ -175,13 +182,26 @@ test("does not read events again right after an alert", async () => {
   assert.equal(alerts().length, 1)
 })
 
-test("many requests at once still raise one alert", async () => {
-  const { db, deleted, alerts } = account()
+test("two requests at the same time raise one alert", async () => {
+  const { db, deleted, reads, hooks, alerts } = account()
   deleted(stranger, 25)
+  // Hold each request after reading events until both have, so that neither
+  // can see the other's alert before its own transaction.
+  let release = () => {}
+  const bothRead = new Promise<void>((resolve) => (release = resolve))
+  hooks.afterEventRead = () => {
+    if (reads.events === 2) release()
+    return bothRead
+  }
   const now = Date.now()
-  await raiseMassChangeAlert(db, "u1", stranger, now)
-  await raiseMassChangeAlert(db, "u1", stranger, now)
+  const raised = await Promise.all([
+    raiseMassChangeAlert(db, "u1", stranger, now),
+    raiseMassChangeAlert(db, "u1", stranger, now),
+  ])
 
+  // Both got past the early check, so only the one in the transaction helps.
+  assert.equal(reads.events, 2)
+  assert.deepEqual(raised.sort(), [false, true])
   assert.equal(alerts().length, 1)
 })
 
