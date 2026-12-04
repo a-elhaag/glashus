@@ -217,7 +217,7 @@ Firestore holds every piece of metadata; file bytes live only in Cloud Storage, 
 
 **Security rules:** clients may read their own `users/{uid}` subtree. All writes go through the API with the Admin SDK.
 
-**Mass-change alerts (Issue #40):** when a device first seen less than 24 hours ago deletes or moves 20 or more files within 5 minutes, the API adds one `security.mass_change` audit event per device and window, and Activity shows a warning. The user can turn this off in Settings. A device is the browser plus the network (IPv4 /24 or IPv6 /48), taken from the last `X-Forwarded-For` entry that Cloud Run adds, so it is a hint that can be forged or can change. An account's first device is treated as known. Moving a file to Trash and then emptying the Trash counts twice; moving a whole folder into another is not counted. The alert reports and does not block.
+**Mass-change alerts (Issue #40):** when a device first seen less than 24 hours ago deletes or moves 20 or more files within 5 minutes, the API adds one `security.mass_change` audit event per device and window, and Activity shows a warning. The user can turn this off in Settings. A device is the browser plus the network (IPv4 /24 or IPv6 /48), taken from the last `X-Forwarded-For` entry that Cloud Run adds, so it is a hint that can be forged or can change. An account's first device is treated as known. Moving or deleting a folder counts every file under it that is not in Trash. Moving a file to Trash and then emptying the Trash counts twice. The alert reports and does not block.
 
 ## Costs
 

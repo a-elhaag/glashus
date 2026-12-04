@@ -28,6 +28,7 @@ import {
 import { requireAuth, userCollection } from "../core/auth.js"
 import { destructiveChange, fileUpdateAction } from "../core/change-log.js"
 import { checkForMassChange } from "../core/mass-change-alert.js"
+import { countFilesInTree } from "../core/folder-count.js"
 import {
   appendAuditEvent,
   incrementMonthlyDownloadBytes,
@@ -1163,6 +1164,16 @@ export function registerDriveRoutes(app: ApiApp): void {
     const folders = userCollection(db, uid, "folders")
     const ref = folders.doc(id)
 
+    // Counted before the move, so a failure here leaves the folder in place.
+    const before = await ref.get()
+    const moved =
+      before.exists &&
+      body.parentId !== undefined &&
+      body.parentId !== (before.data()!.parentId ?? null)
+    const movedFiles = moved
+      ? await countFilesInTree(folders, userCollection(db, uid, "files"), id)
+      : 0
+
     // One transaction, so two simultaneous moves cannot create a loop.
     const updates = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref)
@@ -1198,15 +1209,22 @@ export function registerDriveRoutes(app: ApiApp): void {
     const folder = toFolder(id, updated.data()!)
 
     await writeAuditEvent(db, uid, {
-      action: "folder.update",
+      action: moved ? "folder.move" : "folder.update",
+      ...(moved && destructiveChange((name) => c.req.header(name), movedFiles)),
       category: updates.aiConsent !== undefined ? "ai" : "files",
-      title: `Updated folder ${folder.name}`,
+      title: `${moved ? "Moved" : "Updated"} folder ${folder.name}`,
       detail:
         updates.aiConsent !== undefined
           ? `AI consent set to ${folder.aiConsent}`
-          : "Folder details changed",
+          : moved
+            ? `${movedFiles} file(s) moved with it`
+            : "Folder details changed",
       target: id,
     })
+
+    if (moved) {
+      await checkForMassChange(db, uid, (name) => c.req.header(name))
+    }
 
     return c.json(folder, 200)
   })
@@ -1226,6 +1244,12 @@ export function registerDriveRoutes(app: ApiApp): void {
       userCollection(db, uid, "files").where("folderId", "==", id).get(),
       userCollection(db, uid, "folders").where("parentId", "==", id).get(),
     ])
+    // Everything under the folder leaves its place, not only its direct files.
+    const movedFiles = await countFilesInTree(
+      userCollection(db, uid, "folders"),
+      userCollection(db, uid, "files"),
+      id
+    )
     const batch = db.batch()
     for (const fileDoc of filesSnap.docs) {
       batch.set(fileDoc.ref, { folderId: null }, { merge: true })
@@ -1237,7 +1261,7 @@ export function registerDriveRoutes(app: ApiApp): void {
     batch.delete(ref)
     appendAuditEvent(db, batch, uid, {
       action: "folder.delete",
-      ...destructiveChange((name) => c.req.header(name), filesSnap.size),
+      ...destructiveChange((name) => c.req.header(name), movedFiles),
       category: "files",
       title: `Deleted folder ${folderName}`,
       detail: `${filesSnap.size + subfoldersSnap.size} item(s) moved to Drive root`,
