@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@google-cloud/firestore": "^7.11.6",
     "@google-cloud/storage": "^7.16.0",
     "google-auth-library": "^9.15.1"
   },
