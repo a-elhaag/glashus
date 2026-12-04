@@ -26,6 +26,7 @@ import {
   z,
 } from "@workspace/schema"
 import { requireAuth, userCollection } from "../core/auth.js"
+import { destructiveChange, fileUpdateAction } from "../core/change-log.js"
 import {
   appendAuditEvent,
   incrementMonthlyDownloadBytes,
@@ -1235,6 +1236,7 @@ export function registerDriveRoutes(app: ApiApp): void {
     batch.delete(ref)
     appendAuditEvent(db, batch, uid, {
       action: "folder.delete",
+      ...destructiveChange((name) => c.req.header(name), filesSnap.size),
       category: "files",
       title: `Deleted folder ${folderName}`,
       detail: `${filesSnap.size + subfoldersSnap.size} item(s) moved to Drive root`,
@@ -1523,24 +1525,32 @@ export function registerDriveRoutes(app: ApiApp): void {
       }
     }
 
+    const action = fileUpdateAction(snap.data()!.folderId ?? null, body)
     await ref.set(updates, { merge: true })
     const updatedSnap = await ref.get()
     const file = toFileRecord(id, updatedSnap.data()!)
 
     await writeAuditEvent(db, uid, {
-      action: body.trashed ? "file.trash" : "file.update",
+      action,
+      ...(action !== "file.update" &&
+        destructiveChange((name) => c.req.header(name), 1)),
       category: body.originalBlocked !== undefined ? "security" : "files",
-      title: body.trashed
-        ? `Moved ${file.name} to trash`
-        : `Updated ${file.name}`,
+      title:
+        action === "file.trash"
+          ? `Moved ${file.name} to trash`
+          : action === "file.move"
+            ? `Moved ${file.name}`
+            : `Updated ${file.name}`,
       detail:
         body.originalBlocked !== undefined
           ? file.originalBlocked
             ? "Blocked sharing original"
             : "Allowed sharing original"
-          : body.trashed
+          : action === "file.trash"
             ? "30-day self-destruct timer started"
-            : "File metadata updated",
+            : action === "file.move"
+              ? "Moved to another folder"
+              : "File metadata updated",
       target: id,
     })
 
@@ -1584,6 +1594,7 @@ export function registerDriveRoutes(app: ApiApp): void {
 
     await writeAuditEvent(db, uid, {
       action: "file.delete",
+      ...destructiveChange((name) => c.req.header(name), 1),
       category: "files",
       title: `Permanently deleted ${name}`,
       detail: "Removed storage object and metadata",
@@ -1608,6 +1619,7 @@ export function registerDriveRoutes(app: ApiApp): void {
     if (trashedIds.length > 0) {
       await writeAuditEvent(db, uid, {
         action: "trash.empty",
+        ...destructiveChange((name) => c.req.header(name), trashedIds.length),
         category: "files",
         title: `Emptied ${trashedIds.length} trashed item(s)`,
         detail: "Permanent deletion completed",
