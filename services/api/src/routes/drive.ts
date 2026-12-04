@@ -27,6 +27,7 @@ import {
 } from "@workspace/schema"
 import { requireAuth, userCollection } from "../core/auth.js"
 import { destructiveChange, fileUpdateAction } from "../core/change-log.js"
+import { checkForMassChange } from "../core/mass-change-alert.js"
 import {
   appendAuditEvent,
   incrementMonthlyDownloadBytes,
@@ -1243,6 +1244,7 @@ export function registerDriveRoutes(app: ApiApp): void {
       target: id,
     })
     await batch.commit()
+    await checkForMassChange(db, uid, (name) => c.req.header(name))
 
     return c.json({ ok: true as const }, 200)
   })
@@ -1554,6 +1556,10 @@ export function registerDriveRoutes(app: ApiApp): void {
       target: id,
     })
 
+    if (action !== "file.update") {
+      await checkForMassChange(db, uid, (name) => c.req.header(name))
+    }
+
     return c.json(file, 200)
   })
 
@@ -1601,6 +1607,8 @@ export function registerDriveRoutes(app: ApiApp): void {
       target: id,
     })
 
+    await checkForMassChange(db, uid, (name) => c.req.header(name))
+
     return c.json({ ok: true as const }, 200)
   })
 
@@ -1625,6 +1633,7 @@ export function registerDriveRoutes(app: ApiApp): void {
         detail: "Permanent deletion completed",
         target: uid,
       })
+      await checkForMassChange(db, uid, (name) => c.req.header(name))
     }
 
     return c.json({ deletedCount: trashedIds.length }, 200)
