@@ -17,6 +17,7 @@ type Data = Record<string, unknown>
 function memoryDb() {
   const documents = new Map<string, Data>()
   let nextId = 0
+  const reads = { events: 0 }
   const children = (path: string) =>
     [...documents].filter(
       ([key]) =>
@@ -36,10 +37,12 @@ function memoryDb() {
     doc: (id = `auto${(nextId += 1)}`) => document(`${path}/${id}`),
     limit: () => ({ get: async () => snapshot(children(path)) }),
     where: (field: string, _operator: ">=", value: string) => ({
-      get: async () =>
-        snapshot(
+      get: async () => {
+        reads.events += 1
+        return snapshot(
           children(path).filter(([, data]) => String(data[field]) >= value)
-        ),
+        )
+      },
     }),
   })
   const transaction = {
@@ -55,7 +58,7 @@ function memoryDb() {
       run(transaction as never),
   } as unknown as Firestore
 
-  return { db, documents, transaction }
+  return { db, documents, transaction, reads }
 }
 
 const owner = identifyDevice({
@@ -140,6 +143,46 @@ test("does not count old events or another device", async () => {
   )
   assert.equal(await raiseMassChangeAlert(db, "u1", stranger, later), false)
   assert.equal(alerts().length, 0)
+})
+
+test("does not read events for a known device", async () => {
+  const { db, deleted, reads } = account()
+  deleted(owner, 100)
+  await raiseMassChangeAlert(db, "u1", owner, Date.now())
+
+  assert.equal(reads.events, 0)
+})
+
+test("does not read events again right after an alert", async () => {
+  const { db, deleted, reads, alerts } = account()
+  deleted(stranger, 25)
+  const first = Date.now()
+  await raiseMassChangeAlert(db, "u1", stranger, first)
+  assert.equal(reads.events, 1)
+
+  deleted(stranger, 1)
+  await raiseMassChangeAlert(db, "u1", stranger, first + 1000)
+  assert.equal(reads.events, 1)
+
+  // Counting starts again once the window has passed.
+  await raiseMassChangeAlert(
+    db,
+    "u1",
+    stranger,
+    first + MASS_CHANGE_WINDOW_MS + 1000
+  )
+  assert.equal(reads.events, 2)
+  assert.equal(alerts().length, 1)
+})
+
+test("many requests at once still raise one alert", async () => {
+  const { db, deleted, alerts } = account()
+  deleted(stranger, 25)
+  const now = Date.now()
+  await raiseMassChangeAlert(db, "u1", stranger, now)
+  await raiseMassChangeAlert(db, "u1", stranger, now)
+
+  assert.equal(alerts().length, 1)
 })
 
 test("respects the setting that turns alerts off", async () => {
