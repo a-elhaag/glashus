@@ -9,15 +9,21 @@ export function isMassChange(event: AuditEventData): boolean {
   return event.action === MASS_CHANGE_ACTION
 }
 
-/** The newest mass-change alert of the last week, if there is one. */
-export function recentMassChange(
+/** The newest mass-change alert of the last week for each device. */
+export function recentMassChanges(
   events: AuditEventData[],
   now: number = Date.now()
-): AuditEventData | undefined {
-  return events
+): AuditEventData[] {
+  const newestFirst = events
     .filter(
       (event) =>
         isMassChange(event) && now - Date.parse(event.time) < SHOWN_FOR_MS
     )
-    .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))[0]
+    .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
+  const seen = new Set<string>()
+  return newestFirst.filter((event) => {
+    if (seen.has(event.target)) return false
+    seen.add(event.target)
+    return true
+  })
 }

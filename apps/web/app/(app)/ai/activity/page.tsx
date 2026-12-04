@@ -10,7 +10,7 @@ import {
 } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
 import { formatTimeOrDate, getDayBucket } from "@/lib/format"
-import { isMassChange, recentMassChange } from "@/lib/mass-change"
+import { isMassChange, recentMassChanges } from "@/lib/mass-change"
 import { type AuditEventData, useAudit } from "@/lib/queries"
 
 type CategoryFilter = "All" | "Sharing" | "AI" | "Security" | "Files"
@@ -37,7 +37,7 @@ export default function ActivityPage() {
   const [filter, setFilter] = React.useState<CategoryFilter>("All")
   const [search, setSearch] = React.useState("")
   // Taken from all events, so a filter or search cannot hide the warning.
-  const alert = recentMassChange(events)
+  const alerts = recentMassChanges(events)
 
   const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -88,8 +88,12 @@ export default function ActivityPage() {
           onSearchChange={setSearch}
         />
 
-        {alert ? (
-          <div className="card row wrap between glass" style={{ gap: 12 }}>
+        {alerts.map((alert, index) => (
+          <div
+            key={alert.id}
+            className="card row wrap between glass"
+            style={{ gap: 12 }}
+          >
             <div className="row" style={{ gap: 12, minWidth: 0 }} role="alert">
               <Icon glyph="warn" size={18} />
               <div className="col" style={{ minWidth: 0, gap: 2 }}>
@@ -102,13 +106,14 @@ export default function ActivityPage() {
             </div>
             <Button
               label="Open Trash"
-              variant="primary"
+              // One primary action per view.
+              variant={index === 0 ? "primary" : "secondary"}
               size="sm"
               icon="trash"
               href="/drive/trash"
             />
           </div>
-        ) : null}
+        ))}
 
         <div className="row wrap between" style={{ gap: 10 }}>
           <Seg
