@@ -16,6 +16,7 @@ import {
   z,
 } from "@workspace/schema"
 import { assertOwnership, requireAuth, userCollection } from "../core/auth.js"
+import { checkCanaryOpen } from "../core/canary.js"
 import {
   hashPin,
   incrementMonthlyDownloadBytes,
@@ -518,6 +519,8 @@ export function registerSharingRoutes(app: ApiApp): void {
       target: share.id,
       actor: "recipient",
     })
+
+    await checkCanaryOpen(db, share.ownerUid, share.fileId, "Share link · download")
 
     const downloadsRemaining =
       share.maxDownloads !== null

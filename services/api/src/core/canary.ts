@@ -79,3 +79,20 @@ export async function recordCanaryOpen(
     return alert
   })
 }
+
+/**
+ * For routes. The file is already being handed out when this runs, so a failure
+ * is logged and does not fail the request, which would also hint at the bait.
+ */
+export async function checkCanaryOpen(
+  db: Firestore,
+  uid: string,
+  fileId: string,
+  source: string
+): Promise<void> {
+  try {
+    await recordCanaryOpen(db, uid, fileId, source, Date.now())
+  } catch {
+    console.error("Could not check for a canary")
+  }
+}
