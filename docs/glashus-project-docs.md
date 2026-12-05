@@ -206,17 +206,23 @@ Firestore holds every piece of metadata; file bytes live only in Cloud Storage, 
 | `users/{uid}` | name, email, plan, bytesUsed, wrappedDataKey, aiMode | wrappedDataKey is encrypted by the KMS master key |
 | `users/{uid}/folders/{folderId}` | name, parentId, aiConsent (off, ask, allow), vault | aiConsent is per folder |
 | `users/{uid}/files/{fileId}` | name, folderId, mime, size, currentVersion, scanStatus, exposure | scanStatus: quarantined, clean, blocked |
+| `users/{uid}/devices/{id}` | label, firstSeen, firstDevice, lastAlertAt | Browser and network, hashed into the id; no address stored; server only |
 | `files/{fileId}/versions/{n}` | chunkHashes[], size, createdAt, author | The manifest that rebuilds this version |
 | `users/{uid}/chunks/{hash}` | refCount, packId, offset, length | Garbage-collected when refCount is 0 |
 | `files/{fileId}/findings/{id}` | type, location, maskedValue, detector | Never the raw value |
 | `shares/{shareId}` | fileId, ownerUid, audience, expiresAt, maxDownloads, downloads, pinHash, redacted | Resolved only through the API |
 | `usage/{uid}/months/{YYYY-MM}` | downloadBytes, aiReads | Monthly caps |
-| `audit/{uid}/events/{id}` | action, target, actor, device, ip, time | Append-only |
+| `audit/{uid}/events/{id}` | action, target, actor, device, ip, time, deviceId, fileCount | Append-only; the last two are set on deletes and moves |
 | `aiLog/{uid}/reads/{id}` | fileId, purpose, sentSummary, maskedCount, model, time | One row per AI read |
-| `canaries/{id}` | ownerUid, fileId, lastTriggeredAt, channel | Alerts on any open |
+| `canaries/{id}` | ownerUid, fileId, name, folderId, status, channel, lastTriggeredAt, lastAlertAt | Alerts on any open; status: armed, triggered, paused |
+| `canaryHistory/{uid}/triggers/{id}` | canaryId, canaryName, when, source, result | One row per open; result: alert_sent, ignored |
 | `embeddings/{fileId}_{chunk}` | uid, vector (768), text span | Firestore vector index for Ask my files |
 
 **Security rules:** clients may read their own `users/{uid}` subtree. All writes go through the API with the Admin SDK.
+
+**Mass-change alerts (Issue #40):** when a device first seen less than 24 hours ago deletes or moves 20 or more files within 5 minutes, the API adds one `security.mass_change` audit event per device and window, and Activity shows a warning for each such device. The user can turn this off in Settings. A device is the browser plus the network (IPv4 /24 or IPv6 /48), taken from the last `X-Forwarded-For` entry that Cloud Run adds, so it is a hint that can be forged or can change. An account's first device is treated as known. Moving or deleting a folder counts every file under it that is not in Trash. Moving a file to Trash and then emptying the Trash counts twice. The alert reports and does not block.
+
+**Canary files (Issue #39):** arming a canary creates an ordinary file with made-up text, which counts towards storage. Previewing it, downloading it, downloading it through a share link or including it in an AI-safe export marks the canary `triggered`, adds a row to its history and a `canary.trigger` audit event, and Activity shows a warning for 7 days. Opens within 5 minutes of an alert are only added to the history. A paused canary does not alert, and the user can turn the alerts off in Settings. Ask my files never reads bait files. The history names the device (new or known, browser and system) and stores no address; it comes from request headers, so it can be forged. Alerts appear in the app only: the email and push choice is saved but nothing is sent. The bait is plain text whatever its extension, and canaries armed before this change have no file.
 
 ## Costs
 

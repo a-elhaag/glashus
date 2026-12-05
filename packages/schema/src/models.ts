@@ -375,6 +375,9 @@ export const AuditEventSchema = z
     device: z.string().nullable().default(null),
     ip: z.string().nullable().default(null),
     time: z.string().datetime(),
+    // Set on deletes and moves, for mass-change alerts.
+    deviceId: z.string().optional(),
+    fileCount: z.number().int().nonnegative().optional(),
   })
   .openapi("AuditEvent")
 

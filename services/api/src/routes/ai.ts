@@ -1,4 +1,5 @@
 import { createRoute } from "@hono/zod-openapi"
+import { FieldValue } from "firebase-admin/firestore"
 import { HTTPException } from "hono/http-exception"
 import {
   AiLogListResponseSchema,
@@ -20,6 +21,8 @@ import {
   type CanaryTrigger,
 } from "@workspace/schema"
 import { assertOwnership, requireAuth, userCollection } from "../core/auth.js"
+import { withoutBaitFiles } from "../core/canary.js"
+import { newBaitFile } from "../core/canary-file.js"
 import { appendAuditEvent, writeAuditEvent } from "../core/audit.js"
 import { planAiRead, effectiveAiConsent, isAiEligibleFile, type PendingAiRead } from "../core/consent.js"
 import {
@@ -42,7 +45,7 @@ import {
   stripPromptInjection,
 } from "../core/scanner.js"
 import { toFileRecord, toFolder } from "../core/serializers.js"
-import { readCleanSample } from "../core/storage.js"
+import { readCleanSample, writeFileToClean } from "../core/storage.js"
 import type { ApiApp } from "./me.js"
 
 const IdParamSchema = z.object({
@@ -107,6 +110,10 @@ const createCanaryRoute = createRoute({
     201: {
       description: "Canary created",
       content: { "application/json": { schema: CanarySchema } },
+    },
+    404: {
+      description: "Folder not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
     },
   },
 })
@@ -289,16 +296,21 @@ export function registerAiRoutes(app: ApiApp): void {
       const fSnap = await userCollection(db, uid, "folders")
         .doc(body.folderId)
         .get()
-      if (fSnap.exists && fSnap.data()?.name) {
-        folderName = String(fSnap.data()!.name)
+      if (!fSnap.exists) {
+        throw new HTTPException(404, { message: "Folder not found." })
       }
+      folderName = String(fSnap.data()?.name ?? folderName)
     }
 
     const now = new Date().toISOString()
     const ref = db.collection("canaries").doc()
+    const fileRef = userCollection(db, uid, "files").doc()
+    const bait = newBaitFile(body.name, body.folderId, now)
+    // Stored first, so a file record never points to a missing object.
+    await writeFileToClean(uid, fileRef.id, bait.content, bait.record.mime)
     const record = {
       ownerUid: uid,
-      fileId: ref.id,
+      fileId: fileRef.id,
       name: body.name,
       folderId: body.folderId,
       folderName,
@@ -308,14 +320,23 @@ export function registerAiRoutes(app: ApiApp): void {
       lastTriggeredAt: null,
       createdAt: now,
     }
-    await ref.set(record)
-    await writeAuditEvent(db, uid, {
+    const batch = db.batch()
+    batch.set(fileRef, bait.record)
+    batch.set(ref, record)
+    // Counted like any file, because deleting it for good subtracts its size.
+    batch.set(
+      db.collection("users").doc(uid),
+      { bytesUsed: FieldValue.increment(bait.content.length) },
+      { merge: true }
+    )
+    appendAuditEvent(db, batch, uid, {
       action: "canary.create",
       category: "security",
       title: `Armed canary ${body.name}`,
       detail: `Folder: ${folderName} · Channel: ${body.channel}`,
       target: ref.id,
     })
+    await batch.commit()
 
     return c.json(toCanary(ref.id, record), 201)
   })
@@ -418,12 +439,18 @@ export function registerAiRoutes(app: ApiApp): void {
     ])
 
     const folders = foldersSnap.docs.map((d) => toFolder(d.id, d.data()))
-    const files = filesSnap.docs.map((d) => toFileRecord(d.id, d.data()))
+    const files = await withoutBaitFiles(
+      db,
+      uid,
+      filesSnap.docs.map((d) => toFileRecord(d.id, d.data()))
+    )
     const accountMode = userSnap.data()?.aiMode
     const folderMap = new Map(folders.map((folder) => [folder.id, folder]))
     const eligibleFiles = files.filter((file) => file.folderId && (!folderId || file.folderId === folderId) && isAiEligibleFile(file) && effectiveAiConsent(accountMode, folderMap.get(file.folderId)) !== "off").length
     const plan = planAiRead({
-      accountMode, folders, files,
+      accountMode,
+      folders,
+      files,
       folderId,
       confirmedFolderIds,
     })
@@ -525,7 +552,8 @@ export function registerAiRoutes(app: ApiApp): void {
           const resolved = resolveCitations(generated, selected)
           answer = resolved.answer
           resolvedCitations = resolved.citations
-        } catch {
+        } catch (error) {
+          console.error("Invalid AI source citations", error)
           throw new HTTPException(503, { message: "The AI answer did not include valid source citations. Please try again." })
         }
       } catch (error) {
