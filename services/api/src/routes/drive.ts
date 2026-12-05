@@ -67,6 +67,7 @@ import {
   readCleanSample,
   writeRedactedToClean,
 } from "../core/storage.js"
+import { updateUnlessPurging } from "../core/trash.js"
 import {
   adjustBytesUsed,
   computeNextVersion,
@@ -1554,7 +1555,7 @@ export function registerDriveRoutes(app: ApiApp): void {
     }
 
     const action = fileUpdateAction(snap.data()!.folderId ?? null, body)
-    await ref.set(updates, { merge: true })
+    await updateUnlessPurging(db, ref, updates)
     const updatedSnap = await ref.get()
     const file = toFileRecord(id, updatedSnap.data()!)
 
@@ -1598,10 +1599,11 @@ export function registerDriveRoutes(app: ApiApp): void {
     if (!snap.exists || !snap.data()) {
       throw new HTTPException(404, { message: "File not found." })
     }
-    await ref.set(
-      { trashedAt: null, purgeAt: null, updatedAt: new Date().toISOString() },
-      { merge: true }
-    )
+    await updateUnlessPurging(db, ref, {
+      trashedAt: null,
+      purgeAt: null,
+      updatedAt: new Date().toISOString(),
+    })
     const updated = await ref.get()
     const file = toFileRecord(id, updated.data()!)
 

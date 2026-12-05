@@ -153,12 +153,15 @@ export async function purgeTrashFile(
   const userRef = db.collection("users").doc(uid)
   const fileRef = userRef.collection("files").doc(fileId)
 
-  // Read again: the user may have restored the file since it was found.
-  const stillExpired = await db.runTransaction(async (tx) => {
+  // Read again, as the user may have restored the file since it was found. The
+  // mark makes the API refuse any later change, including Restore.
+  const claimed = await db.runTransaction(async (tx) => {
     const file = await tx.get(fileRef)
-    return file.exists && isExpiredTrash(file.data() ?? {}, now)
+    if (!file.exists || !isExpiredTrash(file.data() ?? {}, now)) return false
+    tx.update(fileRef, { purgeStartedAt: now.toISOString() })
+    return true
   })
-  if (!stillExpired) return false
+  if (!claimed) return false
 
   // Same paths as `services/api/src/core/storage.ts`.
   const objects: [CleanupBucket, string][] = [
