@@ -6,6 +6,7 @@ import { CanaryTriggerSchema } from "@workspace/schema"
 import {
   CANARY_REPEAT_WINDOW_MS,
   CANARY_TRIGGER_ACTION,
+  checkCanaryOpen,
   recordCanaryOpen,
 } from "./canary.js"
 
@@ -27,8 +28,7 @@ function memoryDb() {
       get: async () => ({
         docs: [...documents]
           .filter(
-            ([key, data]) =>
-              key.startsWith(`${path}/`) && data[field] === value
+            ([key, data]) => key.startsWith(`${path}/`) && data[field] === value
           )
           .map(([key, data]) => ({ ref: document(key), data: () => data })),
       }),
@@ -165,4 +165,16 @@ test("with alerts turned off the open is still recorded", async () => {
   assert.equal(canary().status, "triggered")
   assert.equal(history()[0]!.result, "ignored")
   assert.equal(alerts().length, 0)
+})
+
+test("a failed check does not fail the request", async (t) => {
+  const logged = t.mock.method(console, "error", () => {})
+  const broken = {
+    collection: () => {
+      throw new Error("offline")
+    },
+  } as unknown as Firestore
+
+  await checkCanaryOpen(broken, "u1", "bait", source)
+  assert.equal(logged.mock.callCount(), 1)
 })

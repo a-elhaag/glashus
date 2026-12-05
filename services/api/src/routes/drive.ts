@@ -26,6 +26,7 @@ import {
   z,
 } from "@workspace/schema"
 import { requireAuth, userCollection } from "../core/auth.js"
+import { checkCanaryOpen } from "../core/canary.js"
 import { destructiveChange, fileUpdateAction } from "../core/change-log.js"
 import { checkForMassChange } from "../core/mass-change-alert.js"
 import { countFilesInTree } from "../core/folder-count.js"
@@ -1697,6 +1698,13 @@ export function registerDriveRoutes(app: ApiApp): void {
       detail: "Temporary access URL issued",
       target: id,
     })
+
+    await checkCanaryOpen(
+      db,
+      uid,
+      id,
+      `Signed-in session · ${isInline ? "preview" : "download"}`
+    )
 
     return c.json(
       {
