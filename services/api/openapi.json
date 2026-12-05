@@ -1125,6 +1125,26 @@
           "safe"
         ]
       },
+      "FilePreviewTextResponse": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fileId",
+          "text",
+          "truncated"
+        ]
+      },
       "ShareListResponse": {
         "type": "object",
         "properties": {
@@ -3394,6 +3414,61 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FileRecord"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/files/{id}/preview-text": {
+      "get": {
+        "tags": [
+          "Drive"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Extracted readable text preview for clean documents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilePreviewTextResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "File is not clean",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }

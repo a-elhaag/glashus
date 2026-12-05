@@ -1396,6 +1396,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/files/{id}/preview-text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Extracted readable text preview for clean documents */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FilePreviewTextResponse"];
+                    };
+                };
+                /** @description File is not clean */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description File not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/shares": {
         parameters: {
             query?: never;
@@ -2348,6 +2403,11 @@ export interface components {
         };
         UpdateFindingRequest: {
             safe: boolean;
+        };
+        FilePreviewTextResponse: {
+            fileId: string;
+            text: string;
+            truncated: boolean;
         };
         ShareListResponse: {
             shares: components["schemas"]["ShareRecord"][];
