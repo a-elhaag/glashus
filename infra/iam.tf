@@ -71,6 +71,12 @@ resource "google_storage_bucket_iam_member" "scanner_clean" {
   member = "serviceAccount:${google_service_account.scanner.email}"
 }
 
+resource "google_storage_bucket_iam_member" "scanner_clamav_db" {
+  bucket = google_storage_bucket.clamav_db.name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.scanner.email}"
+}
+
 # Hard rule: only Cloud Run runtime service accounts may encrypt/decrypt with master-kek; no human IAM bindings.
 resource "google_kms_crypto_key_iam_member" "api_kms" {
   crypto_key_id = google_kms_crypto_key.master_kek.id

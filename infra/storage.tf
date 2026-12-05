@@ -106,3 +106,20 @@ resource "google_storage_bucket" "clean" {
 
   depends_on = [google_project_service.apis["storage.googleapis.com"]]
 }
+
+resource "google_storage_bucket" "clamav_db" {
+  name                        = "${var.project_id}-clamav-db"
+  project                     = var.project_id
+  location                    = var.region
+  storage_class               = "STANDARD"
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+
+  labels = {
+    app  = "glashus"
+    env  = var.environment
+    role = "clamav-db"
+  }
+
+  depends_on = [google_project_service.apis["storage.googleapis.com"]]
+}
