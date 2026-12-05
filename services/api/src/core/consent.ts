@@ -1,4 +1,5 @@
 import type { FileRecord, Folder, UserProfile } from "@workspace/schema"
+import { isPdfFile } from "./extract-text.js"
 import { isTextInspectable } from "./scanner.js"
 
 type ConsentMode = UserProfile["aiMode"]
@@ -22,7 +23,8 @@ export function isAiEligibleFile(file: FileRecord): boolean {
   return (
     file.trashedAt === null &&
     file.scanStatus === "clean" &&
-    isTextInspectable(file.name, file.mime)
+    (isTextInspectable(file.name, file.mime) ||
+      isPdfFile(file.name, file.mime))
   )
 }
 

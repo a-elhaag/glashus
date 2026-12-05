@@ -72,7 +72,7 @@ function ViewerInner() {
   const { data: folders = [] } = useFolders()
   const { data: shares = [] } = useShares()
   const invalidate = useInvalidateDrive()
-  const { ask: askWithConsent, pending: pendingConsent, decide: decideConsent } = useAiConsentRequest()
+  const { ask: askWithConsent, suggestName: suggestNameWithConsent, pending: pendingConsent, decide: decideConsent } = useAiConsentRequest()
 
   const [selectedId, setSelectedId] = React.useState<string>(paramFileId ?? "")
   React.useEffect(() => {
@@ -102,6 +102,8 @@ function ViewerInner() {
   const [tab, setTab] = React.useState<InspectorTab>("Details")
   const [zoom, setZoom] = React.useState(100)
   const [rotation, setRotation] = React.useState(0)
+  const [fullScreen, setFullScreen] = React.useState(false)
+  const [railFilter, setRailFilter] = React.useState("")
 
   const [inlineUrl, setInlineUrl] = React.useState<string | null>(null)
   const [urlLoading, setUrlLoading] = React.useState(false)
@@ -112,6 +114,8 @@ function ViewerInner() {
   const [findings, setFindings] = React.useState<FindingData[]>([])
   const [askInput, setAskInput] = React.useState("")
   const [asking, setAsking] = React.useState(false)
+  const [suggestingName, setSuggestingName] = React.useState(false)
+  const [nameSuggestions, setNameSuggestions] = React.useState<string[]>([])
   const [askHistory, setAskHistory] = React.useState<
     Array<{
       id: string
@@ -384,156 +388,327 @@ function ViewerInner() {
     }
   }
 
+  React.useEffect(() => {
+    setNameSuggestions([])
+  }, [file?.id])
+
+  const handleSuggestName = async () => {
+    if (!file || suggestingName) return
+    if (!file.folderId) {
+      notify("Move this file into a folder with AI consent before suggesting names.")
+      return
+    }
+    setSuggestingName(true)
+    setNameSuggestions([])
+    try {
+      const res = await suggestNameWithConsent(file.id, file.name)
+      if (!res) {
+        notify("Name suggestion cancelled.")
+        return
+      }
+      if (res.consentBlocked) {
+        notify(res.consentMessage ?? "AI consent is required for this folder.")
+        return
+      }
+      if (res.suggestions.length === 0) {
+        notify("No alternative filename suggestions were found.")
+        return
+      }
+      setNameSuggestions(res.suggestions)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not suggest names.")
+    } finally {
+      invalidate()
+      setSuggestingName(false)
+    }
+  }
+
+  const handleApplySuggestedName = async (newName: string) => {
+    if (!file || busyAction !== null) return
+    setBusyAction("rename")
+    try {
+      unwrapApi(
+        await glashusApi.PATCH("/v1/files/{id}", {
+          params: { path: { id: file.id } },
+          body: { name: newName },
+        })
+      )
+      setNameSuggestions([])
+      invalidate()
+      notify(`Renamed file to ${newName}`)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not rename file.")
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
   const kind = file ? detectPreviewKind(file) : "other"
   const activeFindings = findings.filter((f) => !f.safe)
+  const railFiles = React.useMemo(() => {
+    const q = railFilter.trim().toLowerCase()
+    return q ? files.filter((item) => item.name.toLowerCase().includes(q)) : files
+  }, [files, railFilter])
 
   return (
     <div className="app" style={{ minHeight: 900 }}>
       <AppSidebar active="drive" />
-      <main className="main">
-        <PageHead
-          title={file ? file.name : "File viewer"}
-          sub={
-            file
-              ? `${folderName} · ${formatBytes(file.size)} · v${file.currentVersion}`
-              : "Inspect clean files via 60 s signed URLs."
-          }
-          cta="Back to folders"
-          ctaIcon="chevL"
-          ctaHref="/drive/folders"
-        />
-
-        {filesLoading ? (
-          <div className="glass card" style={{ padding: 24 }}>
-            <span className="sm muted">Loading files…</span>
-          </div>
-        ) : !file && files.length > 0 ? (
-          <div className="glass card col" style={{ padding: 28, gap: 10 }}>
-            <span className="h2">Choose a file to view</span>
-            <select
-              aria-label="Select file to view"
-              className="input"
-              value=""
-              onChange={(e) => {
-                const id = e.target.value
-                setSelectedId(id)
-                router.replace(`/viewer?fileId=${encodeURIComponent(id)}`)
-              }}
-            >
-              <option value="" disabled>
-                Select a file…
-              </option>
-              {files.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} ({formatBytes(item.size)})
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : !file ? (
-          <div className="glass card col" style={{ padding: 28, gap: 10 }}>
-            <span className="h2">No files in Drive yet</span>
-            <p className="p muted" style={{ margin: 0 }}>
-              Upload a file to inspect it in the viewer.
-            </p>
-            <div>
-              <Button
-                label="Upload a file"
-                variant="primary"
-                icon="upload"
-                href="/drive/upload"
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="col" style={{ gap: 16 }}>
-            <div className="glass card row wrap between" style={{ padding: 12, gap: 10 }}>
-              <div className="row" style={{ gap: 10, minWidth: 240, flex: "1 1 260px" }}>
+      <main className="main" style={{ gap: 14 }}>
+        <header
+          className="glass row wrap between"
+          style={{ borderRadius: 16, padding: "10px 14px", gap: 12 }}
+        >
+          <div className="row" style={{ gap: 10, minWidth: 0, flex: "1 1 240px" }}>
+            <Button
+              label="Back to folders"
+              variant="ghost"
+              size="md"
+              icon="chevL"
+              iconOnly
+              href="/drive/folders"
+            />
+            {file ? (
+              <>
                 <FileTile
                   ext={extractExt(file.name)}
                   tone={activeFindings.length > 0 ? 2 : 0}
                   size={34}
                 />
-                <select
-                  aria-label="Select file to view"
-                  className="input"
-                  value={file.id}
-                  onChange={(e) => {
-                    const id = e.target.value
-                    setSelectedId(id)
-                    router.replace(`/viewer?fileId=${encodeURIComponent(id)}`)
-                  }}
-                >
-                  {files.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} ({formatBytes(item.size)})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="row wrap" style={{ gap: 8 }}>
-                {kind === "image" ? (
-                  <>
-                    <Button
-                      label="Zoom out"
-                      icon="zoomOut"
-                      iconOnly
-                      size="sm"
-                      onClick={() => setZoom((z) => Math.max(40, z - 20))}
-                    />
-                    <span className="xs muted">{zoom}%</span>
-                    <Button
-                      label="Zoom in"
-                      icon="zoomIn"
-                      iconOnly
-                      size="sm"
-                      onClick={() => setZoom((z) => Math.min(200, z + 20))}
-                    />
-                    <Button
-                      label="Rotate"
-                      icon="rotate"
-                      iconOnly
-                      size="sm"
-                      onClick={() => setRotation((r) => (r + 90) % 360)}
-                    />
-                  </>
+                <div className="col" style={{ gap: 1, minWidth: 0 }}>
+                  <span className="m ell">{file.name}</span>
+                  <span className="xs muted ell">
+                    {folderName} · {formatBytes(file.size)} · v{file.currentVersion}
+                  </span>
+                </div>
+                {activeFindings.length > 0 ? (
+                  <Chip label={`${activeFindings.length} findings`} tone="accent" />
+                ) : file.scanStatus === "clean" ? (
+                  <Chip label="Clean" tone="clear" icon="check" />
                 ) : null}
-                <Button
-                  label={urlLoading ? "Refreshing…" : "Refresh link"}
-                  icon="rotate"
-                  size="sm"
-                  onClick={() => void loadSignedPreview(file)}
-                />
-                <Button
-                  label={busyAction === "download" ? "Preparing…" : "Download"}
-                  icon="download"
-                  size="sm"
-                  variant="primary"
-                  disabled={busyAction !== null || file.scanStatus !== "clean"}
-                  onClick={() => void handleDownload()}
-                />
+              </>
+            ) : (
+              <div className="col" style={{ gap: 1, minWidth: 0 }}>
+                <span className="m">File viewer</span>
+                <span className="xs muted">Inspect clean files via 60 s signed URLs</span>
               </div>
-            </div>
+            )}
+          </div>
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "minmax(0, 1.7fr) minmax(280px, 340px)",
-                gap: 16,
-                alignItems: "start",
-              }}
-            >
-              <section
-                className="glass card col center"
+          {file ? (
+            <div className="row wrap" style={{ gap: 6 }}>
+              {kind === "image" ? (
+                <>
+                  <Button
+                    label="Zoom out"
+                    variant="ghost"
+                    icon="zoomOut"
+                    iconOnly
+                    size="md"
+                    onClick={() => setZoom((z) => Math.max(40, z - 20))}
+                  />
+                  <span className="sm m" style={{ width: 42, textAlign: "center" }}>
+                    {zoom}%
+                  </span>
+                  <Button
+                    label="Zoom in"
+                    variant="ghost"
+                    icon="zoomIn"
+                    iconOnly
+                    size="md"
+                    onClick={() => setZoom((z) => Math.min(200, z + 20))}
+                  />
+                  <Button
+                    label="Rotate"
+                    variant="ghost"
+                    icon="rotate"
+                    iconOnly
+                    size="md"
+                    onClick={() => setRotation((r) => (r + 90) % 360)}
+                  />
+                </>
+              ) : null}
+              <Button
+                label={fullScreen ? "Exit full screen" : "Full screen"}
+                variant="ghost"
+                icon="maximize"
+                iconOnly
+                size="md"
+                onClick={() => setFullScreen((v) => !v)}
+              />
+              <span
                 style={{
-                  minHeight: 460,
-                  padding: 18,
-                  overflow: "hidden",
-                  gap: 12,
+                  width: 1,
+                  height: 20,
+                  background: "rgba(17,17,17,0.1)",
+                  margin: "0 4px",
                 }}
+              />
+              <Button
+                label={suggestingName ? "Suggesting…" : "Suggest name"}
+                variant="ghost"
+                icon="sparkle"
+                size="md"
+                disabled={suggestingName || busyAction !== null || file.scanStatus !== "clean"}
+                onClick={() => void handleSuggestName()}
+              />
+              <Button
+                label={urlLoading ? "Refreshing…" : "Refresh link"}
+                variant="ghost"
+                icon="rotate"
+                size="md"
+                onClick={() => void loadSignedPreview(file)}
+              />
+              <Button
+                label={busyAction === "download" ? "Preparing…" : "Download"}
+                variant="secondary"
+                icon="download"
+                size="md"
+                disabled={busyAction !== null || file.scanStatus !== "clean"}
+                onClick={() => void handleDownload()}
+              />
+              <Button
+                label="Share"
+                variant="primary"
+                icon="share"
+                size="md"
+                href={`/sharing/share?fileId=${encodeURIComponent(file.id)}`}
+              />
+            </div>
+          ) : null}
+        </header>
+
+        {nameSuggestions.length > 0 ? (
+          <div className="glass-soft row wrap" style={{ padding: "8px 14px", borderRadius: 14, gap: 8 }}>
+            <span className="xs muted">Suggested names:</span>
+            {nameSuggestions.map((suggestion) => (
+              <Button
+                key={suggestion}
+                label={suggestion}
+                size="sm"
+                variant="secondary"
+                disabled={busyAction !== null}
+                onClick={() => void handleApplySuggestedName(suggestion)}
+              />
+            ))}
+          </div>
+        ) : null}
+
+        {filesLoading ? (
+          <div className="glass card" style={{ padding: 24 }}>
+            <span className="sm muted">Loading files…</span>
+          </div>
+        ) : files.length === 0 ? (
+          <div className="glass card col center" style={{ padding: 40, gap: 10 }}>
+            <span className="h2">No files in Drive yet</span>
+            <p className="p muted" style={{ margin: 0 }}>
+              Upload a file to inspect it in the viewer.
+            </p>
+            <Button
+              label="Upload a file"
+              variant="primary"
+              icon="upload"
+              href="/drive/upload"
+            />
+          </div>
+        ) : (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: fullScreen
+                ? "minmax(0, 1fr)"
+                : "240px minmax(0, 1fr) 340px",
+              gap: 14,
+              alignItems: "stretch",
+              flex: 1,
+            }}
+          >
+            {!fullScreen ? (
+              <aside
+                className="glass col"
+                style={{
+                  borderRadius: 20,
+                  padding: 12,
+                  gap: 6,
+                  maxHeight: 720,
+                  overflowY: "auto",
+                }}
+                aria-label="Files"
               >
-                {urlLoading ? (
+                <span className="navlabel" style={{ paddingTop: 2 }}>
+                  Drive files
+                </span>
+                <input
+                  className="input"
+                  value={railFilter}
+                  onChange={(e) => setRailFilter(e.target.value)}
+                  placeholder="Filter files…"
+                  aria-label="Filter files"
+                  style={{ height: 32, fontSize: 12.5 }}
+                />
+                <div className="col" style={{ gap: 2, marginTop: 2 }}>
+                  {railFiles.map((item) => {
+                    const active = item.id === file?.id
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedId(item.id)
+                          router.replace(`/viewer?fileId=${encodeURIComponent(item.id)}`)
+                        }}
+                        className={active ? "glass-soft row" : "row"}
+                        style={{
+                          border: active
+                            ? "1px solid rgba(15,118,110,0.28)"
+                            : "1px solid transparent",
+                          background: active ? undefined : "transparent",
+                          borderRadius: 12,
+                          padding: "7px 8px",
+                          gap: 8,
+                          width: "100%",
+                          textAlign: "left",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <FileTile
+                          ext={extractExt(item.name)}
+                          tone={item.findingCount > 0 ? 2 : 0}
+                          size={28}
+                        />
+                        <div className="col" style={{ minWidth: 0, flex: 1 }}>
+                          <span className="sm m ell">{item.name}</span>
+                          <span className="xs muted">{formatBytes(item.size)}</span>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </aside>
+            ) : null}
+
+            <section
+              className="glass col center"
+              style={{
+                minHeight: 620,
+                borderRadius: 20,
+                padding: 24,
+                overflow: "auto",
+                background: "rgba(255,255,255,0.35)",
+                gap: 12,
+              }}
+              aria-label="Preview"
+            >
+              {!file ? (
+                <div className="col center" style={{ gap: 10, padding: 40, textAlign: "center" }}>
+                  <div className="tile" style={{ width: 56, height: 56, borderRadius: 16 }}>
+                    <Icon glyph="file" size={24} />
+                  </div>
+                  <span className="h2">Choose a file to view</span>
+                  <span className="sm muted" style={{ maxWidth: 320 }}>
+                    Pick a file from the left rail to open a 60 s signed preview.
+                  </span>
+                </div>
+              ) : urlLoading ? (
                   <div className="col center" style={{ gap: 6 }}>
                     <span className="m">Generating 60 s signed preview…</span>
                     <span className="xs muted">{file.mime}</span>
@@ -574,29 +749,29 @@ function ViewerInner() {
                     />
                   </div>
                 ) : kind === "pdf" ? (
-                  <div className="col" style={{ width: "100%", gap: 10 }}>
+                  <div className="col" style={{ width: "100%", height: "100%", gap: 10 }}>
+                    <div className="row between" style={{ padding: "0 4px" }}>
+                      <Chip label="PDF · 60 s signed stream" tone="neutral" />
+                      <Button
+                        label="Open in new tab"
+                        variant="ghost"
+                        size="sm"
+                        icon="external"
+                        href={inlineUrl}
+                      />
+                    </div>
                     <iframe
                       src={inlineUrl}
                       title={file.name}
                       style={{
                         width: "100%",
-                        height: 520,
+                        height: 600,
                         border: "1px solid var(--line)",
-                        borderRadius: 12,
+                        borderRadius: 14,
                         background: "#fff",
+                        boxShadow: "0 12px 32px rgba(30,32,45,0.12)",
                       }}
                     />
-                    <div className="row between xs muted">
-                      <span>Signed PDF stream (60 s TTL)</span>
-                      <a
-                        href={inlineUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ color: "var(--accent)", fontWeight: 600 }}
-                      >
-                        Open PDF in new tab
-                      </a>
-                    </div>
                   </div>
                 ) : kind === "video" ? (
                   <video
@@ -649,15 +824,17 @@ function ViewerInner() {
                   <pre
                     style={{
                       width: "100%",
-                      maxHeight: 500,
+                      maxWidth: 780,
+                      maxHeight: 560,
                       overflow: "auto",
                       margin: 0,
-                      padding: 14,
+                      padding: "22px 26px",
                       borderRadius: 12,
-                      background: "rgba(255,255,255,0.55)",
+                      background: "rgba(255,255,255,0.86)",
+                      boxShadow: "0 10px 30px rgba(30,32,45,0.08)",
                       fontFamily: "ui-monospace, monospace",
-                      fontSize: 12.5,
-                      lineHeight: 1.55,
+                      fontSize: 13,
+                      lineHeight: 1.6,
                       whiteSpace: "pre-wrap",
                       wordBreak: "break-word",
                     }}
@@ -682,7 +859,8 @@ function ViewerInner() {
                 )}
               </section>
 
-              <aside className="glass card col" style={{ gap: 14 }}>
+              {!fullScreen && file ? (
+                <aside className="glass col" style={{ borderRadius: 20, padding: 14, gap: 14 }} aria-label="Details">
                 <Seg
                   options="Details|Access|Versions|Ask"
                   value={tab}
@@ -976,12 +1154,20 @@ function ViewerInner() {
                     )}
                   </div>
                 ) : (
-                  <div className="col" style={{ gap: 10 }}>
-                    <span className="xs muted">
-                      Ask Gemini about files in {folderName}. Sensitive tokens
-                      are masked and reads are logged.
-                    </span>
-                    <div className="col" style={{ gap: 8, maxHeight: 260, overflowY: "auto" }}>
+                  <div className="col" style={{ gap: 12, flex: 1 }}>
+                    <div
+                      className="glass-soft row"
+                      style={{ borderRadius: 12, padding: "10px 12px", gap: 8, alignItems: "flex-start" }}
+                    >
+                      <span style={{ color: "var(--accent)" }}>
+                        <Icon glyph="shield" size={16} />
+                      </span>
+                      <span className="xs muted" style={{ lineHeight: 1.5 }}>
+                        Gemini sees files in {folderName}. Sensitive tokens are
+                        masked and every read is logged.
+                      </span>
+                    </div>
+                    <div className="col" style={{ gap: 10, maxHeight: 340, overflowY: "auto", flex: 1 }}>
                       {askHistory.length === 0 ? (
                         <span className="sm muted">
                           Ask a question about this document below.
@@ -990,21 +1176,29 @@ function ViewerInner() {
                         askHistory.map((m) => (
                           <div
                             key={m.id}
-                            className="glass-soft col"
+                            className={m.role === "user" ? "col" : "glass-soft col"}
                             style={{
-                              padding: 10,
-                              borderRadius: 12,
+                              alignSelf: m.role === "user" ? "flex-end" : "flex-start",
+                              maxWidth: m.role === "user" ? "85%" : "94%",
+                              padding: "10px 12px",
+                              borderRadius:
+                                m.role === "user"
+                                  ? "14px 14px 4px 14px"
+                                  : "14px 14px 14px 4px",
+                              background: m.role === "user" ? "var(--ink)" : undefined,
+                              color: m.role === "user" ? "#fff" : undefined,
                               gap: 4,
                               borderColor: m.consentBlocked
                                 ? "rgba(217,119,6,0.4)"
                                 : undefined,
                             }}
                           >
-                            <span className="xs muted">
-                              {m.role === "user" ? "You" : "Glashus AI"}
-                            </span>
-                            <span className="sm">{m.text}</span>
-                            {m.coverage ? <span className="xs muted">Searched {m.coverage.searchedFiles} of {m.coverage.eligibleFiles} eligible files.</span> : null}
+                            <span className="sm" style={{ lineHeight: 1.5 }}>{m.text}</span>
+                            {m.coverage ? (
+                              <span className="xs muted">
+                                Searched {m.coverage.searchedFiles} of {m.coverage.eligibleFiles} eligible files.
+                              </span>
+                            ) : null}
                             {m.citations ? <AiSourceList citations={m.citations} /> : null}
                             {m.consentBlocked ? (
                               <Link
@@ -1019,7 +1213,7 @@ function ViewerInner() {
                         ))
                       )}
                     </div>
-                    <form onSubmit={handleAsk} className="row" style={{ gap: 6 }}>
+                    <form onSubmit={handleAsk} className="row" style={{ gap: 8 }}>
                       <input
                         className="input grow"
                         value={askInput}
@@ -1027,9 +1221,10 @@ function ViewerInner() {
                         placeholder="Ask about files in this folder…"
                       />
                       <Button
-                        label={asking ? "…" : "Ask"}
+                        label={asking ? "…" : "Send"}
                         icon="send"
-                        size="sm"
+                        iconOnly
+                        size="md"
                         variant="primary"
                         type="submit"
                         disabled={asking}
@@ -1038,8 +1233,8 @@ function ViewerInner() {
                   </div>
                 )}
               </aside>
+              ) : null}
             </div>
-          </div>
         )}
 
         {toast ? (
