@@ -2350,6 +2350,8 @@ export interface components {
             ip: string | null;
             /** Format: date-time */
             time: string;
+            deviceId?: string;
+            fileCount?: number;
         };
         /** @enum {string} */
         AuditCategory: "files" | "sharing" | "ai" | "security";

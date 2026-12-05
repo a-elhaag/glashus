@@ -68,7 +68,7 @@ export function assertOwnership(resourceOwnerUid: string, currentUid: string): v
   }
 }
 
-export type UserSubcollection = "folders" | "files" | "chunks"
+export type UserSubcollection = "folders" | "files" | "chunks" | "devices"
 
 export function userCollection(
   db: Firestore,
