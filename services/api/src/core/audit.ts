@@ -22,6 +22,8 @@ type AuditEventInput = {
   actor?: string
   device?: string | null
   ip?: string | null
+  deviceId?: string
+  fileCount?: number
 }
 
 export function buildAuditEvent(
@@ -41,6 +43,9 @@ export function buildAuditEvent(
     device: event.device ?? null,
     ip: event.ip ?? null,
     time,
+    // Left out when unset: Firestore rejects undefined values.
+    ...(event.deviceId !== undefined && { deviceId: event.deviceId }),
+    ...(event.fileCount !== undefined && { fileCount: event.fileCount }),
   })
 }
 

@@ -18,6 +18,7 @@ export function rankEvidence(
 ): RetrievalCandidate[] {
   if (!isEmbeddingVector(query)) throw new Error("Invalid query vector")
   const norm = Math.hypot(...query)
+  if (norm === 0) throw new Error("Invalid query vector")
   return candidates
     .map((candidate) => {
       if (!isEmbeddingVector(candidate.vector))

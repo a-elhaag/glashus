@@ -1386,6 +1386,13 @@
           "time": {
             "type": "string",
             "format": "date-time"
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "fileCount": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -3662,6 +3669,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Canary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Folder not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }

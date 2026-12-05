@@ -1769,6 +1769,15 @@ export interface paths {
                         "application/json": components["schemas"]["Canary"];
                     };
                 };
+                /** @description Folder not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -2350,6 +2359,8 @@ export interface components {
             ip: string | null;
             /** Format: date-time */
             time: string;
+            deviceId?: string;
+            fileCount?: number;
         };
         /** @enum {string} */
         AuditCategory: "files" | "sharing" | "ai" | "security";
