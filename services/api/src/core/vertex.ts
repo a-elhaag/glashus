@@ -233,7 +233,7 @@ export async function generateSuggestedFileNames(
           ],
         },
       ],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 256 },
+      generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
     }
   )
   return parseSuggestedNames(parseGeneration(response), currentName)
