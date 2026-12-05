@@ -1809,6 +1809,70 @@
           "question"
         ]
       },
+      "SuggestFileNameResponse": {
+        "type": "object",
+        "properties": {
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "maskedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "consentBlocked": {
+            "type": "boolean"
+          },
+          "consentMessage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confirmationFolders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            },
+            "default": []
+          }
+        },
+        "required": [
+          "suggestions",
+          "maskedCount",
+          "consentBlocked",
+          "consentMessage"
+        ]
+      },
+      "SuggestFileNameRequest": {
+        "type": "object",
+        "properties": {
+          "confirmedFolderIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "maxItems": 6,
+            "default": []
+          }
+        }
+      },
       "CleanupResponse": {
         "type": "object",
         "properties": {
@@ -3803,6 +3867,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AskFilesResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sensitive-data inspection or Vertex AI unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/files/{id}/suggest-name": {
+      "post": {
+        "tags": [
+          "AI"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestFileNameRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Consent-gated filename suggestions for the file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestFileNameResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }

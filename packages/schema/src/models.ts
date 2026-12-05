@@ -498,6 +498,22 @@ export const AskFilesResponseSchema = z
   })
   .openapi("AskFilesResponse")
 
+export const SuggestFileNameRequestSchema = z
+  .object({
+    confirmedFolderIds: z.array(z.string().min(1)).max(6).default([]),
+  })
+  .openapi("SuggestFileNameRequest")
+
+export const SuggestFileNameResponseSchema = z
+  .object({
+    suggestions: z.array(z.string().min(1)),
+    maskedCount: z.number().int().nonnegative(),
+    consentBlocked: z.boolean(),
+    consentMessage: z.string().nullable(),
+    confirmationFolders: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
+  })
+  .openapi("SuggestFileNameResponse")
+
 export const ExportManifestResponseSchema = z
   .object({
     exportedAt: z.string().datetime(),

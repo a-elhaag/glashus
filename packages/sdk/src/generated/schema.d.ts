@@ -1921,6 +1921,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/files/{id}/suggest-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SuggestFileNameRequest"];
+                };
+            };
+            responses: {
+                /** @description Consent-gated filename suggestions for the file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SuggestFileNameResponse"];
+                    };
+                };
+                /** @description File not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Sensitive-data inspection or Vertex AI unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cleanup": {
         parameters: {
             query?: never;
@@ -2464,6 +2523,21 @@ export interface components {
             question: string;
             /** @default null */
             folderId: string | null;
+            /** @default [] */
+            confirmedFolderIds: string[];
+        };
+        SuggestFileNameResponse: {
+            suggestions: string[];
+            maskedCount: number;
+            consentBlocked: boolean;
+            consentMessage: string | null;
+            /** @default [] */
+            confirmationFolders: {
+                id: string;
+                name: string;
+            }[];
+        };
+        SuggestFileNameRequest: {
             /** @default [] */
             confirmedFolderIds: string[];
         };

@@ -31,18 +31,15 @@ export function useAiConsentRequest() {
     resolve?.(confirmed)
   }, [])
 
-  const ask = React.useCallback(
-    async (question: string, folderId: string | null) => {
+  const runWithConsent = React.useCallback(
+    async <T extends { confirmationFolders?: Folder[] }>(
+      promptLabel: string,
+      request: (confirmedFolderIds: string[]) => Promise<T>
+    ): Promise<T | null> => {
       if (inFlight.current)
         throw new Error("An AI request is already in progress.")
       inFlight.current = true
       try {
-        const request = async (confirmedFolderIds: string[]) =>
-          unwrapApi(
-            await glashusApi.POST("/v1/ai/ask", {
-              body: { question, folderId, confirmedFolderIds },
-            })
-          )
         const response = await request([])
         const folders = response.confirmationFolders ?? []
         if (folders.length === 0) return response
@@ -50,13 +47,13 @@ export function useAiConsentRequest() {
 
         const confirmed = await new Promise<boolean>((resolve) => {
           resolveRef.current = resolve
-          setPending({ question, folders })
+          setPending({ question: promptLabel, folders })
         })
         if (!confirmed || !mounted.current) return null
         const result = await request(folders.map((folder) => folder.id))
         if (result.confirmationFolders?.length)
           throw new Error(
-            "The AI consent scope changed. Submit your question again to review the new scope."
+            "The AI consent scope changed. Submit your request again to review the new scope."
           )
         return result
       } finally {
@@ -66,7 +63,32 @@ export function useAiConsentRequest() {
     []
   )
 
-  return { ask, pending, decide }
+  const ask = React.useCallback(
+    (question: string, folderId: string | null) =>
+      runWithConsent(question, async (confirmedFolderIds) =>
+        unwrapApi(
+          await glashusApi.POST("/v1/ai/ask", {
+            body: { question, folderId, confirmedFolderIds },
+          })
+        )
+      ),
+    [runWithConsent]
+  )
+
+  const suggestName = React.useCallback(
+    (fileId: string, fileName: string) =>
+      runWithConsent(`Suggest names for ${fileName}`, async (confirmedFolderIds) =>
+        unwrapApi(
+          await glashusApi.POST("/v1/files/{id}/suggest-name", {
+            params: { path: { id: fileId } },
+            body: { confirmedFolderIds },
+          })
+        )
+      ),
+    [runWithConsent]
+  )
+
+  return { ask, suggestName, pending, decide }
 }
 
 export function AiConsentPrompt({

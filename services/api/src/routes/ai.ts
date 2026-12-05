@@ -12,6 +12,8 @@ import {
   CanaryTriggerSchema,
   CreateCanaryRequestSchema,
   ErrorResponseSchema,
+  SuggestFileNameRequestSchema,
+  SuggestFileNameResponseSchema,
   UpdateCanaryRequestSchema,
   z,
   type AiLogEntry,
@@ -35,6 +37,7 @@ import { indexMaskedExcerpt } from "../core/embeddings.js"
 import { getEnv } from "../core/env.js"
 import {
   generateMaskedAnswer,
+  generateSuggestedFileNames,
   embedMaskedText,
   maskForVertex,
   truncateUtf8,
@@ -174,6 +177,35 @@ const askFilesRoute = createRoute({
     200: {
       description: "Consent-gated grounded response across consented Drive files",
       content: { "application/json": { schema: AskFilesResponseSchema } },
+    },
+    503: {
+      description: "Sensitive-data inspection or Vertex AI unavailable",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+  },
+})
+
+const suggestFileNameRoute = createRoute({
+  method: "post",
+  path: "/v1/files/{id}/suggest-name",
+  tags: ["AI"],
+  security: [{ BearerAuth: [] }],
+  middleware: [requireAuth] as const,
+  request: {
+    params: IdParamSchema,
+    body: {
+      required: true,
+      content: { "application/json": { schema: SuggestFileNameRequestSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "Consent-gated filename suggestions for the file",
+      content: { "application/json": { schema: SuggestFileNameResponseSchema } },
+    },
+    404: {
+      description: "File not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
     },
     503: {
       description: "Sensitive-data inspection or Vertex AI unavailable",
@@ -573,7 +605,7 @@ export function registerAiRoutes(app: ApiApp): void {
       }
     }
 
-    return c.json(
+      return c.json(
       {
         answer,
         citations: resolvedCitations,
@@ -583,6 +615,136 @@ export function registerAiRoutes(app: ApiApp): void {
         consentMessage: null,
         confirmationFolders: [],
         coverage: { eligibleFiles, searchedFiles: contexts.length },
+      },
+      200
+    )
+  })
+
+  app.openapi(suggestFileNameRoute, async (c) => {
+    const uid = c.get("uid")
+    const { id } = c.req.valid("param")
+    const { confirmedFolderIds } = c.req.valid("json")
+    const db = getAdminDb()
+
+    const [userSnap, fileSnap, foldersSnap] = await Promise.all([
+      db.collection("users").doc(uid).get(),
+      userCollection(db, uid, "files").doc(id).get(),
+      userCollection(db, uid, "folders").get(),
+    ])
+    if (!fileSnap.exists) {
+      throw new HTTPException(404, { message: "File not found." })
+    }
+
+    const file = toFileRecord(fileSnap.id, fileSnap.data()!)
+    const nonBait = await withoutBaitFiles(db, uid, [file])
+    if (nonBait.length === 0) {
+      return c.json(
+        {
+          suggestions: [],
+          maskedCount: 0,
+          consentBlocked: true,
+          consentMessage: "This file cannot be read by AI.",
+          confirmationFolders: [],
+        },
+        200
+      )
+    }
+
+    const folders = foldersSnap.docs.map((d) => toFolder(d.id, d.data()))
+    const plan = planAiRead({
+      accountMode: userSnap.data()?.aiMode,
+      folders,
+      files: nonBait,
+      folderId: file.folderId,
+      confirmedFolderIds,
+    })
+    if (plan.blockedReason || !plan.candidates.some((item) => item.file.id === file.id)) {
+      return c.json(
+        {
+          suggestions: [],
+          maskedCount: 0,
+          consentBlocked: true,
+          consentMessage:
+            plan.blockedReason ??
+            "This file is not eligible for AI reading. Move it to a consented folder.",
+          confirmationFolders: plan.confirmationFolders,
+        },
+        200
+      )
+    }
+
+    const { sample } = await readCleanSample(uid, file.id)
+    const { cleanText } = stripPromptInjection(sample.toString("utf8"))
+    const masked = await maskForVertex(cleanText)
+    const excerpt = truncateUtf8(masked.text, MAX_CONTEXT_BYTES)
+    if (!excerpt.trim()) {
+      return c.json(
+        {
+          suggestions: [],
+          maskedCount: 0,
+          consentBlocked: false,
+          consentMessage: null,
+          confirmationFolders: [],
+        },
+        200
+      )
+    }
+
+    const redactionSpans = masked.redactionSpans.filter((span) => span.start < excerpt.length)
+    const pendingRead: PendingAiRead = {
+      fileId: file.id,
+      fileName: file.name,
+      folderId: file.folderId!,
+      maskedCount: redactionSpans.length,
+      sentChars: excerpt.length,
+      sourceVersion: file.currentVersion,
+      sourceUpdatedAt: file.updatedAt,
+    }
+    const scope = { uid, folderId: file.folderId, confirmedFolderIds }
+
+    const committed = await commitAiReadTelemetry(
+      db,
+      scope,
+      [pendingRead],
+      getEnv().VERTEX_GENERATION_MODEL,
+      "Suggest file name"
+    )
+    if (!committed) {
+      return c.json(
+        {
+          suggestions: [],
+          maskedCount: 0,
+          consentBlocked: true,
+          consentMessage:
+            "AI consent or file state changed during this request. Try again.",
+          confirmationFolders: [],
+        },
+        200
+      )
+    }
+
+    const suggestions = await generateSuggestedFileNames(file.name, excerpt)
+    if (!(await verifyAiReadScope(db, scope, [pendingRead]))) {
+      return c.json(
+        {
+          suggestions: [],
+          maskedCount: 0,
+          consentBlocked: true,
+          consentMessage:
+            "AI consent or file state changed during this request. Try again.",
+          confirmationFolders: [],
+        },
+        200
+      )
+    }
+
+    return c.json(
+      {
+        suggestions,
+        maskedCount: redactionSpans.length,
+        consentBlocked: false,
+        consentMessage: null,
+        confirmationFolders: [],
       },
       200
     )

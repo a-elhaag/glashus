@@ -72,7 +72,7 @@ function ViewerInner() {
   const { data: folders = [] } = useFolders()
   const { data: shares = [] } = useShares()
   const invalidate = useInvalidateDrive()
-  const { ask: askWithConsent, pending: pendingConsent, decide: decideConsent } = useAiConsentRequest()
+  const { ask: askWithConsent, suggestName: suggestNameWithConsent, pending: pendingConsent, decide: decideConsent } = useAiConsentRequest()
 
   const [selectedId, setSelectedId] = React.useState<string>(paramFileId ?? "")
   React.useEffect(() => {
@@ -112,6 +112,8 @@ function ViewerInner() {
   const [findings, setFindings] = React.useState<FindingData[]>([])
   const [askInput, setAskInput] = React.useState("")
   const [asking, setAsking] = React.useState(false)
+  const [suggestingName, setSuggestingName] = React.useState(false)
+  const [nameSuggestions, setNameSuggestions] = React.useState<string[]>([])
   const [askHistory, setAskHistory] = React.useState<
     Array<{
       id: string
@@ -384,6 +386,61 @@ function ViewerInner() {
     }
   }
 
+  React.useEffect(() => {
+    setNameSuggestions([])
+  }, [file?.id])
+
+  const handleSuggestName = async () => {
+    if (!file || suggestingName) return
+    if (!file.folderId) {
+      notify("Move this file into a folder with AI consent before suggesting names.")
+      return
+    }
+    setSuggestingName(true)
+    setNameSuggestions([])
+    try {
+      const res = await suggestNameWithConsent(file.id, file.name)
+      if (!res) {
+        notify("Name suggestion cancelled.")
+        return
+      }
+      if (res.consentBlocked) {
+        notify(res.consentMessage ?? "AI consent is required for this folder.")
+        return
+      }
+      if (res.suggestions.length === 0) {
+        notify("No alternative filename suggestions were found.")
+        return
+      }
+      setNameSuggestions(res.suggestions)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not suggest names.")
+    } finally {
+      invalidate()
+      setSuggestingName(false)
+    }
+  }
+
+  const handleApplySuggestedName = async (newName: string) => {
+    if (!file || busyAction !== null) return
+    setBusyAction("rename")
+    try {
+      unwrapApi(
+        await glashusApi.PATCH("/v1/files/{id}", {
+          params: { path: { id: file.id } },
+          body: { name: newName },
+        })
+      )
+      setNameSuggestions([])
+      invalidate()
+      notify(`Renamed file to ${newName}`)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not rename file.")
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
   const kind = file ? detectPreviewKind(file) : "other"
   const activeFindings = findings.filter((f) => !f.safe)
 
@@ -500,6 +557,13 @@ function ViewerInner() {
                   </>
                 ) : null}
                 <Button
+                  label={suggestingName ? "Suggesting…" : "Suggest name"}
+                  icon="sparkle"
+                  size="sm"
+                  disabled={suggestingName || busyAction !== null || file.scanStatus !== "clean"}
+                  onClick={() => void handleSuggestName()}
+                />
+                <Button
                   label={urlLoading ? "Refreshing…" : "Refresh link"}
                   icon="rotate"
                   size="sm"
@@ -515,6 +579,21 @@ function ViewerInner() {
                 />
               </div>
             </div>
+
+            {nameSuggestions.length > 0 ? (
+              <div className="glass-soft row wrap" style={{ padding: "8px 12px", borderRadius: 12, gap: 8 }}>
+                <span className="xs muted">Suggested names:</span>
+                {nameSuggestions.map((suggestion) => (
+                  <Button
+                    key={suggestion}
+                    label={suggestion}
+                    size="sm"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleApplySuggestedName(suggestion)}
+                  />
+                ))}
+              </div>
+            ) : null}
 
             <div
               style={{
