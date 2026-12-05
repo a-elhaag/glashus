@@ -1769,6 +1769,15 @@ export interface paths {
                         "application/json": components["schemas"]["Canary"];
                     };
                 };
+                /** @description Folder not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
