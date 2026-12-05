@@ -6,6 +6,7 @@ import {
   isExpiredTrash,
   purgeTrashFile,
   runTrashPurgeJob,
+  type PurgeCleanBucket,
   type PurgeFirestore,
 } from "./trash-purge.js"
 import type { CleanupBucket, CleanupDocRef } from "./version-cleanup.js"
@@ -69,7 +70,10 @@ function createFakeStore(initial: Record<string, Data>) {
         delete: (target) => docs.delete((target as Ref).path),
       }),
   }
-  const bucket = (name: string): CleanupBucket => ({
+  const bucket = (name: string): PurgeCleanBucket => ({
+    deleteFiles: async ({ prefix }) => {
+      deletedObjects.push(`${name}/${prefix}*`)
+    },
     file: (path) => ({
       delete: async () => {
         const object = `${name}/${path}`
@@ -150,6 +154,7 @@ test("purges an expired file and everything that belongs to it", async () => {
   assert.deepEqual(deletedObjects.sort(), [
     "clean/users/u1/chunks/own",
     "clean/users/u1/files/old",
+    "clean/users/u1/previews/old/*",
     "clean/users/u1/redacted/old",
     "quarantine/users/u1/quarantine/old",
     "quarantine/users/u1/quarantine/old-next",

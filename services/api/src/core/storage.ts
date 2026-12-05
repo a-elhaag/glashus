@@ -58,6 +58,19 @@ export function getRedactedPath(uid: string, fileId: string): string {
   return `users/${uid}/redacted/${fileId}`
 }
 
+/** Everything under here is a PDF preview of one file, one per version. */
+export function getPreviewPrefix(uid: string, fileId: string): string {
+  return `users/${uid}/previews/${fileId}/`
+}
+
+export function getPreviewPath(
+  uid: string,
+  fileId: string,
+  version: number
+): string {
+  return `${getPreviewPrefix(uid, fileId)}${version}.pdf`
+}
+
 export function getChunkPath(uid: string, hash: string): string {
   return `users/${uid}/chunks/${hash}`
 }
@@ -271,6 +284,45 @@ export async function writeRedactedToClean(
   })
 }
 
+export async function readCleanFile(
+  uid: string,
+  fileId: string
+): Promise<Buffer> {
+  const storage = await getStorage()
+  const [content] = await storage
+    .bucket(getEnv().GCS_CLEAN_BUCKET)
+    .file(getCleanPath(uid, fileId))
+    .download()
+  return content
+}
+
+export async function previewExists(path: string): Promise<boolean> {
+  const storage = await getStorage()
+  const [exists] = await storage
+    .bucket(getEnv().GCS_CLEAN_BUCKET)
+    .file(path)
+    .exists()
+  return exists
+}
+
+export async function writePreview(path: string, pdf: Buffer): Promise<void> {
+  const storage = await getStorage()
+  await storage
+    .bucket(getEnv().GCS_CLEAN_BUCKET)
+    .file(path)
+    .save(pdf, { contentType: "application/pdf", resumable: false })
+}
+
+export async function deletePreviews(
+  uid: string,
+  fileId: string
+): Promise<void> {
+  const storage = await getStorage()
+  await storage
+    .bucket(getEnv().GCS_CLEAN_BUCKET)
+    .deleteFiles({ prefix: getPreviewPrefix(uid, fileId) })
+}
+
 export async function deleteFileObjects(
   uid: string,
   fileId: string
@@ -278,6 +330,7 @@ export async function deleteFileObjects(
   const env = getEnv()
   const storage = await getStorage()
   await Promise.all([
+    deletePreviews(uid, fileId),
     storage
       .bucket(env.GCS_QUARANTINE_BUCKET)
       .file(getQuarantinePath(uid, fileId))

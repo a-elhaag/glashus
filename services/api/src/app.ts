@@ -7,6 +7,7 @@ import { registerAiRoutes } from "./routes/ai.js"
 import { registerCleanupRoutes } from "./routes/cleanup.js"
 import { registerDriveRoutes } from "./routes/drive.js"
 import { registerMeRoutes } from "./routes/me.js"
+import { registerPreviewRoutes } from "./routes/preview.js"
 import { registerSafeExportRoutes } from "./routes/safe-export.js"
 import { registerSearchRoutes } from "./routes/search.js"
 import { registerSharingRoutes } from "./routes/sharing.js"
@@ -127,6 +128,7 @@ app.openapi(healthRoute, (c) => {
 registerMeRoutes(app)
 registerSafeExportRoutes(app)
 registerDriveRoutes(app)
+registerPreviewRoutes(app)
 registerSearchRoutes(app)
 registerSharingRoutes(app)
 registerAiRoutes(app)
