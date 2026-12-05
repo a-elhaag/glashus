@@ -477,6 +477,7 @@ export const AskFilesRequestSchema = z
 
 export const AskCitationSchema = z
   .object({
+    sourceNumber: z.number().int().positive(),
     fileId: z.string().min(1),
     fileName: z.string().min(1),
     detail: z.string().min(1),
@@ -493,6 +494,7 @@ export const AskFilesResponseSchema = z
     consentBlocked: z.boolean(),
     consentMessage: z.string().nullable(),
     confirmationFolders: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
+    coverage: z.object({ eligibleFiles: z.number().int().nonnegative(), searchedFiles: z.number().int().nonnegative() }).optional(),
   })
   .openapi("AskFilesResponse")
 

@@ -24,15 +24,18 @@ import { assertOwnership, requireAuth, userCollection } from "../core/auth.js"
 import { withoutBaitFiles } from "../core/canary.js"
 import { newBaitFile } from "../core/canary-file.js"
 import { appendAuditEvent, writeAuditEvent } from "../core/audit.js"
-import { planAiRead, type PendingAiRead } from "../core/consent.js"
+import { planAiRead, effectiveAiConsent, isAiEligibleFile, type PendingAiRead } from "../core/consent.js"
 import {
   AiConsentChangedError,
   commitAiReadTelemetry,
+  verifyAiReadScope,
 } from "../core/ai-telemetry.js"
+import { rankEvidence, evidenceReads, resolveCitations, type RetrievalCandidate } from "../core/ask-retrieval.js"
 import { indexMaskedExcerpt } from "../core/embeddings.js"
 import { getEnv } from "../core/env.js"
 import {
   generateMaskedAnswer,
+  embedMaskedText,
   maskForVertex,
   truncateUtf8,
   MAX_CONTEXT_BYTES,
@@ -435,14 +438,19 @@ export function registerAiRoutes(app: ApiApp): void {
       userCollection(db, uid, "files").get(),
     ])
 
+    const folders = foldersSnap.docs.map((d) => toFolder(d.id, d.data()))
+    const files = await withoutBaitFiles(
+      db,
+      uid,
+      filesSnap.docs.map((d) => toFileRecord(d.id, d.data()))
+    )
+    const accountMode = userSnap.data()?.aiMode
+    const folderMap = new Map(folders.map((folder) => [folder.id, folder]))
+    const eligibleFiles = files.filter((file) => file.folderId && (!folderId || file.folderId === folderId) && isAiEligibleFile(file) && effectiveAiConsent(accountMode, folderMap.get(file.folderId)) !== "off").length
     const plan = planAiRead({
-      accountMode: userSnap.data()?.aiMode,
-      folders: foldersSnap.docs.map((d) => toFolder(d.id, d.data())),
-      files: await withoutBaitFiles(
-        db,
-        uid,
-        filesSnap.docs.map((d) => toFileRecord(d.id, d.data()))
-      ),
+      accountMode,
+      folders,
+      files,
       folderId,
       confirmedFolderIds,
     })
@@ -480,11 +488,11 @@ export function registerAiRoutes(app: ApiApp): void {
     const contexts: Array<{
       fileId: string
       fileName: string
+      folderName: string
       text: string
       redactionSpans: { start: number; end: number }[]
     }> = []
     const pendingReads: PendingAiRead[] = []
-    const citations: AskCitation[] = []
     let totalMasked = 0
     let totalIgnored = 0
     for (const { file, folder } of plan.candidates) {
@@ -510,15 +518,11 @@ export function registerAiRoutes(app: ApiApp): void {
         maskedCount, sentChars: text.length,
         sourceVersion: file.currentVersion, sourceUpdatedAt: file.updatedAt,
       })
-      contexts.push({ fileId: file.id, fileName: file.name, text, redactionSpans })
-      citations.push({
-        fileId: file.id, fileName: file.name,
-        detail: `${folder.name} · ${maskedCount} masked`,
-        excerpt: text.split(/\r?\n/).find((line) => line.trim())?.slice(0, 140) ?? "Redacted excerpt",
-      })
+      contexts.push({ fileId: file.id, fileName: file.name, folderName: folder.name, text, redactionSpans })
     }
 
     let answer = "Could not read any consented files for this question."
+    let resolvedCitations: AskCitation[] = []
     if (contexts.length > 0) {
       const scope = { uid, folderId, confirmedFolderIds }
       const maskedQuestion = await maskForVertex(question)
@@ -526,16 +530,32 @@ export function registerAiRoutes(app: ApiApp): void {
       try {
         // The current request is the explicit trigger for bounded lazy indexing.
         // Each uncached embedding operation uses its own final consent/log transaction.
+        const candidates: RetrievalCandidate[] = []
         for (const [index, context] of contexts.entries()) {
-          await indexMaskedExcerpt(
+          const records = await indexMaskedExcerpt(
             db, scope, pendingReads[index]!, context.text, context.redactionSpans
           )
+          candidates.push(...records.map((record) => ({ ...record, read: pendingReads[index]!, folderName: context.folderName, redactionSpans: context.redactionSpans })))
         }
+        if (!await verifyAiReadScope(db, scope, pendingReads)) throw new AiConsentChangedError()
+        const query = await embedMaskedText(maskedQuestion.text, "RETRIEVAL_QUERY")
+        const selected = rankEvidence(query, candidates)
+        const reads = evidenceReads(selected)
         const committed = await commitAiReadTelemetry(
-          db, scope, pendingReads, getEnv().VERTEX_GENERATION_MODEL, "Ask files"
+          db, scope, reads, getEnv().VERTEX_GENERATION_MODEL, "Ask files"
         )
         if (!committed) throw new AiConsentChangedError()
-        answer = await generateMaskedAnswer(maskedQuestion.text, contexts)
+        const generated = await generateMaskedAnswer(maskedQuestion.text, selected.map((item) => ({ text: item.chunk.text })))
+        // Reject the entire result if scope changed during model execution.
+        if (!await verifyAiReadScope(db, scope, reads)) throw new AiConsentChangedError()
+        try {
+          const resolved = resolveCitations(generated, selected)
+          answer = resolved.answer
+          resolvedCitations = resolved.citations
+        } catch (error) {
+          console.error("Invalid AI source citations", error)
+          throw new HTTPException(503, { message: "The AI answer did not include valid source citations. Please try again." })
+        }
       } catch (error) {
         if (!(error instanceof AiConsentChangedError)) throw error
         return c.json(
@@ -556,12 +576,13 @@ export function registerAiRoutes(app: ApiApp): void {
     return c.json(
       {
         answer,
-        citations,
+        citations: resolvedCitations,
         maskedCount: totalMasked,
         ignoredCount: totalIgnored,
         consentBlocked: false,
         consentMessage: null,
         confirmationFolders: [],
+        coverage: { eligibleFiles, searchedFiles: contexts.length },
       },
       200
     )

@@ -1719,6 +1719,23 @@
               ]
             },
             "default": []
+          },
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "eligibleFiles": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "searchedFiles": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "eligibleFiles",
+              "searchedFiles"
+            ]
           }
         },
         "required": [
@@ -1733,6 +1750,10 @@
       "AskCitation": {
         "type": "object",
         "properties": {
+          "sourceNumber": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
           "fileId": {
             "type": "string",
             "minLength": 1
@@ -1751,6 +1772,7 @@
           }
         },
         "required": [
+          "sourceNumber",
           "fileId",
           "fileName",
           "detail",

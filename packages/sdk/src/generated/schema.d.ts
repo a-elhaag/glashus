@@ -2448,8 +2448,13 @@ export interface components {
                 id: string;
                 name: string;
             }[];
+            coverage?: {
+                eligibleFiles: number;
+                searchedFiles: number;
+            };
         };
         AskCitation: {
+            sourceNumber: number;
             fileId: string;
             fileName: string;
             detail: string;
