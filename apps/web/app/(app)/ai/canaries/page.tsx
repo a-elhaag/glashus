@@ -150,7 +150,7 @@ export default function CanariesPage() {
       <main className="main">
         <PageHead
           title="Canaries"
-          sub="Bait files that tell you when someone opens an unexpected link or downloads suspicious files."
+          sub="Bait files that tell you when someone is snooping"
           cta="New canary"
           ctaIcon="plus"
           onCtaClick={() => {
@@ -179,6 +179,10 @@ export default function CanariesPage() {
               aria-label="Alert channel"
             />
           </div>
+          {/* The choice is saved, but only in-app alerts exist so far. */}
+          <span className="xs muted">
+            Alerts appear in Glashus. Email and push are not sent yet.
+          </span>
           <div className="row wrap" style={{ gap: 10 }}>
             <input
               ref={nameInputRef}
@@ -228,8 +232,7 @@ export default function CanariesPage() {
           <div className="glass card col center" style={{ padding: 32, gap: 6 }}>
             <span className="h2">No canary files armed</span>
             <span className="sm muted">
-              Create a bait file above to get alerted whenever anyone opens or
-              tests it.
+              Create a bait file above to get an alert when someone opens it.
             </span>
           </div>
         ) : (
@@ -259,14 +262,19 @@ export default function CanariesPage() {
                     <div className="grow col" style={{ gap: 2, minWidth: 0 }}>
                       <span className="m ell">{canary.name}</span>
                       <span className="xs muted">
-                        {canary.folderName} · Alerts via {canary.channel}
+                        Bait file in /{canary.folderName}
                       </span>
                     </div>
                     <Chip label={st.label} tone={st.tone} />
                   </div>
                   <hr className="hr" />
                   <div className="row wrap between" style={{ gap: 10 }}>
-                    <span className="sm muted">{canary.detail}</span>
+                    <span className="sm muted">
+                      {canary.detail}
+                      {canary.status === "triggered" && canary.lastTriggeredAt
+                        ? ` · ${formatTimeOrDate(canary.lastTriggeredAt)}`
+                        : null}
+                    </span>
                     <div className="row" style={{ gap: 6 }}>
                       <Button
                         label={
@@ -342,6 +350,7 @@ export default function CanariesPage() {
                             : "Ignored"
                         }
                         tone={row.result === "alert_sent" ? "accent" : "neutral"}
+                        icon={row.result === "alert_sent" ? "bell" : undefined}
                       />
                     </div>
                   </div>

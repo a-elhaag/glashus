@@ -10,8 +10,8 @@ import {
 } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
 import { formatTimeOrDate, getDayBucket } from "@/lib/format"
-import { isMassChange, recentMassChanges } from "@/lib/mass-change"
 import { type AuditEventData, useAudit } from "@/lib/queries"
+import { alertKind, recentAlerts } from "@/lib/security-alerts"
 
 type CategoryFilter = "All" | "Sharing" | "AI" | "Security" | "Files"
 
@@ -37,7 +37,7 @@ export default function ActivityPage() {
   const [filter, setFilter] = React.useState<CategoryFilter>("All")
   const [search, setSearch] = React.useState("")
   // Taken from all events, so a filter or search cannot hide the warning.
-  const alerts = recentMassChanges(events)
+  const alerts = recentAlerts(events)
 
   const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -88,32 +88,35 @@ export default function ActivityPage() {
           onSearchChange={setSearch}
         />
 
-        {alerts.map((alert, index) => (
-          <div
-            key={alert.id}
-            className="card row wrap between glass"
-            style={{ gap: 12 }}
-          >
-            <div className="row" style={{ gap: 12, minWidth: 0 }} role="alert">
-              <Icon glyph="warn" size={18} />
-              <div className="col" style={{ minWidth: 0, gap: 2 }}>
-                <span className="sm m">{alert.title}</span>
-                <span className="xs muted">
-                  {alert.detail} · {formatTimeOrDate(alert.time)}. If this was
-                  not you, secure your account and restore files from Trash.
-                </span>
+        {alerts.map((alert, index) => {
+          const kind = alertKind(alert)!
+          return (
+            <div
+              key={alert.id}
+              className="card row wrap between glass"
+              style={{ gap: 12 }}
+            >
+              <div className="row" style={{ gap: 12, minWidth: 0 }} role="alert">
+                <Icon glyph={kind.glyph} size={18} />
+                <div className="col" style={{ minWidth: 0, gap: 2 }}>
+                  <span className="sm m">{alert.title}</span>
+                  <span className="xs muted">
+                    {alert.detail} · {formatTimeOrDate(alert.time)}. If this was
+                    not you, {kind.advice}.
+                  </span>
+                </div>
               </div>
+              <Button
+                label={kind.action.label}
+                // One primary action per view.
+                variant={index === 0 ? "primary" : "secondary"}
+                size="sm"
+                icon={kind.action.icon}
+                href={kind.action.href}
+              />
             </div>
-            <Button
-              label="Open Trash"
-              // One primary action per view.
-              variant={index === 0 ? "primary" : "secondary"}
-              size="sm"
-              icon="trash"
-              href="/drive/trash"
-            />
-          </div>
-        ))}
+          )
+        })}
 
         <div className="row wrap between" style={{ gap: 10 }}>
           <Seg
@@ -191,7 +194,7 @@ export default function ActivityPage() {
                         <div className="tile" style={{ width: 34, height: 34 }}>
                           <Icon
                             glyph={
-                              isMassChange(ev) ? "warn" : GLYPH_MAP[ev.category]
+                              alertKind(ev)?.glyph ?? GLYPH_MAP[ev.category]
                             }
                             size={15}
                           />
@@ -206,7 +209,7 @@ export default function ActivityPage() {
                         </div>
                         <div className="row" style={{ gap: 6 }}>
                           <Chip
-                            label={isMassChange(ev) ? "alert" : ev.category}
+                            label={alertKind(ev) ? "alert" : ev.category}
                             tone={TONE_MAP[ev.category]}
                           />
                           <span className="xs muted ell">{ev.actor}</span>
