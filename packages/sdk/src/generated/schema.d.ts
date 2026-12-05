@@ -943,6 +943,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description File must be in Trash before deleting forever */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         options?: never;
@@ -973,6 +982,15 @@ export interface paths {
                 };
                 /** @description File or target folder not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description File is being permanently deleted */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1118,6 +1136,15 @@ export interface paths {
                 };
                 /** @description File not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description File is being permanently deleted */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };

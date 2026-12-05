@@ -346,6 +346,10 @@ const updateFileRoute = createRoute({
       description: "File or target folder not found",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
+    409: {
+      description: "File is being permanently deleted",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
   },
 })
 
@@ -365,6 +369,10 @@ const restoreFileRoute = createRoute({
       description: "File not found",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
+    409: {
+      description: "File is being permanently deleted",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
   },
 })
 
@@ -382,6 +390,10 @@ const deleteFileRoute = createRoute({
     },
     404: {
       description: "File not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    409: {
+      description: "File must be in Trash before deleting forever",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
   },
