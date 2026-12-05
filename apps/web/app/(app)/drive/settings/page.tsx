@@ -14,6 +14,7 @@ import { AppSidebar } from "@/components/app-sidebar"
 import { useAuth } from "@/components/providers"
 import { glashusApi } from "@/lib/api"
 import { formatBytes } from "@/lib/format"
+import { exportFilesAsZip } from "@/lib/zip-export"
 import type { components } from "@workspace/sdk"
 import {
   unwrapApi,
@@ -76,6 +77,11 @@ export default function SettingsPage() {
   const [defaultExpiryDays, setDefaultExpiryDays] = React.useState("7")
   const [vaultHint, setVaultHint] = React.useState("")
   const [saving, setSaving] = React.useState(false)
+  // Text on the ZIP button while an export runs; null when none is running.
+  const [zipProgress, setZipProgress] = React.useState<string | null>(null)
+  const zipAbortRef = React.useRef<AbortController | null>(null)
+
+  React.useEffect(() => () => zipAbortRef.current?.abort(), [])
   const [toastMsg, setToastMsg] = React.useState<string | null>(null)
 
   React.useEffect(() => {
@@ -164,6 +170,35 @@ export default function SettingsPage() {
     }
   }
 
+  const handleExportZip = async () => {
+    if (zipAbortRef.current) return
+    const abort = new AbortController()
+    zipAbortRef.current = abort
+    setZipProgress("Preparing…")
+    try {
+      const { added, skipped } = await exportFilesAsZip(
+        abort.signal,
+        (done, total) => setZipProgress(`File ${done + 1} of ${total}…`)
+      )
+      const left = skipped > 0 ? ` · ${skipped} not available, left out` : ""
+      showToast(
+        added > 0
+          ? `Exported ${added} ${added === 1 ? "file" : "files"}${left}`
+          : `No files to export${left}`
+      )
+      invalidateDrive()
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        showToast("Export cancelled")
+      } else {
+        showToast(err instanceof Error ? err.message : "Export failed")
+      }
+    } finally {
+      zipAbortRef.current = null
+      setZipProgress(null)
+    }
+  }
+
   const query = search.trim().toLowerCase()
   const matchesSection = React.useCallback(
     (keywords: string) => !query || keywords.toLowerCase().includes(query),
@@ -197,7 +232,7 @@ export default function SettingsPage() {
   const showSecurity = matchesSection(
     "security pin public links default link expiry vault passphrase hint"
   )
-  const showData = matchesSection("your data export json sign out")
+  const showData = matchesSection("your data export json zip files download sign out")
 
   const anySectionVisible =
     showAiConsent ||
@@ -542,10 +577,26 @@ export default function SettingsPage() {
                 <div className="col" style={{ gap: 2 }}>
                   <h2 className="h2">Your data</h2>
                   <span className="sm muted">
-                    Download your metadata snapshot or sign out of this device.
+                    Download your files as a ZIP (counts against your monthly download cap), your metadata snapshot, or sign out.
                   </span>
                 </div>
                 <div className="row wrap">
+                  <Button
+                    label={zipProgress ?? "Download files (ZIP)"}
+                    variant="secondary"
+                    size="md"
+                    icon="download"
+                    disabled={zipProgress !== null}
+                    onClick={() => void handleExportZip()}
+                  />
+                  {zipProgress !== null ? (
+                    <Button
+                      label="Cancel export"
+                      variant="secondary"
+                      size="md"
+                      onClick={() => zipAbortRef.current?.abort()}
+                    />
+                  ) : null}
                   <Button
                     label="Export all data"
                     variant="secondary"
