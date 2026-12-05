@@ -1451,6 +1451,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                    type?: components["schemas"]["SearchFileType"];
+                    folderId?: string;
+                    exposure?: components["schemas"]["ExposureLevel"];
+                    updatedAfter?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The user's folders and files whose names match, outside Trash */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SearchResponse"];
+                    };
+                };
+                /** @description Invalid search query */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/shares": {
         parameters: {
             query?: never;
@@ -2409,6 +2469,13 @@ export interface components {
             text: string;
             truncated: boolean;
         };
+        SearchResponse: {
+            folders: components["schemas"]["Folder"][];
+            files: components["schemas"]["FileRecord"][];
+            total: number;
+        };
+        /** @enum {string} */
+        SearchFileType: "pdf" | "image" | "video" | "audio" | "text" | "document";
         ShareListResponse: {
             shares: components["schemas"]["ShareRecord"][];
         };
