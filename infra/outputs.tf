@@ -18,6 +18,11 @@ output "clean_bucket" {
   value       = google_storage_bucket.clean.name
 }
 
+output "clamav_db_bucket" {
+  description = "Private GCS ClamAV signature mirror bucket name."
+  value       = google_storage_bucket.clamav_db.name
+}
+
 output "kms_key_id" {
   description = "Cloud KMS master KEK resource ID."
   value       = google_kms_crypto_key.master_kek.id
