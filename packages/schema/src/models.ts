@@ -636,3 +636,14 @@ export type RequestVersionUploadRequest = z.infer<
   typeof RequestVersionUploadRequestSchema
 >
 export type DownloadUrlResponse = z.infer<typeof DownloadUrlResponseSchema>
+
+/** Answer of `POST /v1/files/{id}/preview-pdf`. */
+export const PreviewPdfResponseSchema = z
+  .object({
+    fileId: z.string().min(1),
+    version: z.number().int().positive(),
+    previewUrl: z.string().url(),
+    expiresInSeconds: z.number().int().positive(),
+  })
+  .openapi("PreviewPdfResponse")
+export type PreviewPdfResponse = z.infer<typeof PreviewPdfResponseSchema>
