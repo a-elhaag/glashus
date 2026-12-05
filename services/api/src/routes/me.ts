@@ -10,6 +10,7 @@ import {
 } from "@workspace/schema"
 import { requireAuth, userCollection, type AuthVariables } from "../core/auth.js"
 import { appendAuditEvent, writeAuditEvent } from "../core/audit.js"
+import { rememberDevice, requestDevice } from "../core/devices.js"
 import { getAdminDb } from "../core/firebase.js"
 import {
   toFileRecord,
@@ -131,6 +132,15 @@ export function registerMeRoutes(app: ApiApp): void {
         createdAt: now.toISOString(),
       }
       await userRef.set(userData, { merge: true })
+    }
+
+    // Registered when the app opens, so the owner's device is known before any
+    // delete or move. Failing here must not stop the app from loading.
+    try {
+      const device = requestDevice((name) => c.req.header(name))
+      await rememberDevice(db, uid, device, now.getTime())
+    } catch {
+      console.error("Could not record the device")
     }
 
     const usageData = usageSnap.data()

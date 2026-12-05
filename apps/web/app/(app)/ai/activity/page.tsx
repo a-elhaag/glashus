@@ -10,6 +10,7 @@ import {
 } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
 import { formatTimeOrDate, getDayBucket } from "@/lib/format"
+import { isMassChange, recentMassChanges } from "@/lib/mass-change"
 import { type AuditEventData, useAudit } from "@/lib/queries"
 
 type CategoryFilter = "All" | "Sharing" | "AI" | "Security" | "Files"
@@ -35,6 +36,8 @@ export default function ActivityPage() {
   const { data: events = [], isLoading, error } = useAudit()
   const [filter, setFilter] = React.useState<CategoryFilter>("All")
   const [search, setSearch] = React.useState("")
+  // Taken from all events, so a filter or search cannot hide the warning.
+  const alerts = recentMassChanges(events)
 
   const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -85,6 +88,33 @@ export default function ActivityPage() {
           onSearchChange={setSearch}
         />
 
+        {alerts.map((alert, index) => (
+          <div
+            key={alert.id}
+            className="card row wrap between glass"
+            style={{ gap: 12 }}
+          >
+            <div className="row" style={{ gap: 12, minWidth: 0 }} role="alert">
+              <Icon glyph="warn" size={18} />
+              <div className="col" style={{ minWidth: 0, gap: 2 }}>
+                <span className="sm m">{alert.title}</span>
+                <span className="xs muted">
+                  {alert.detail} · {formatTimeOrDate(alert.time)}. If this was
+                  not you, secure your account and restore files from Trash.
+                </span>
+              </div>
+            </div>
+            <Button
+              label="Open Trash"
+              // One primary action per view.
+              variant={index === 0 ? "primary" : "secondary"}
+              size="sm"
+              icon="trash"
+              href="/drive/trash"
+            />
+          </div>
+        ))}
+
         <div className="row wrap between" style={{ gap: 10 }}>
           <Seg
             options="All|Sharing|AI|Security|Files"
@@ -106,11 +136,11 @@ export default function ActivityPage() {
         </div>
 
         {isLoading ? (
-          <div className="glass card" style={{ padding: 24 }}>
+          <div className="card glass" style={{ padding: 24 }}>
             <span className="sm muted">Loading audit events…</span>
           </div>
         ) : error ? (
-          <div className="glass card" style={{ padding: 24 }}>
+          <div className="card glass" style={{ padding: 24 }}>
             <span className="sm" style={{ color: "var(--accent)" }}>
               {error instanceof Error
                 ? error.message
@@ -119,7 +149,7 @@ export default function ActivityPage() {
           </div>
         ) : filtered.length === 0 ? (
           <div
-            className="glass card col center"
+            className="card col center glass"
             style={{ padding: "40px 24px", gap: 8 }}
           >
             <span className="h2">No activity matching filter</span>
@@ -159,7 +189,12 @@ export default function ActivityPage() {
                         }}
                       >
                         <div className="tile" style={{ width: 34, height: 34 }}>
-                          <Icon glyph={GLYPH_MAP[ev.category]} size={15} />
+                          <Icon
+                            glyph={
+                              isMassChange(ev) ? "warn" : GLYPH_MAP[ev.category]
+                            }
+                            size={15}
+                          />
                         </div>
                         <div className="col" style={{ minWidth: 0, gap: 2 }}>
                           <span className="sm m ell">{ev.title}</span>
@@ -171,7 +206,7 @@ export default function ActivityPage() {
                         </div>
                         <div className="row" style={{ gap: 6 }}>
                           <Chip
-                            label={ev.category}
+                            label={isMassChange(ev) ? "alert" : ev.category}
                             tone={TONE_MAP[ev.category]}
                           />
                           <span className="xs muted ell">{ev.actor}</span>
