@@ -6,6 +6,7 @@ import {
   CreateFolderRequestSchema,
   DownloadUrlResponseSchema,
   EmptyTrashResponseSchema,
+  TRASH_RETENTION_DAYS,
   ErrorResponseSchema,
   FileFindingsResponseSchema,
   FileListResponseSchema,
@@ -1546,7 +1547,7 @@ export function registerDriveRoutes(app: ApiApp): void {
       if (body.trashed) {
         updates.trashedAt = now
         updates.purgeAt = new Date(
-          Date.now() + 30 * 24 * 60 * 60 * 1000
+          Date.now() + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000
         ).toISOString()
       } else {
         updates.trashedAt = null
@@ -1576,7 +1577,7 @@ export function registerDriveRoutes(app: ApiApp): void {
             ? "Blocked sharing original"
             : "Allowed sharing original"
           : action === "file.trash"
-            ? "30-day self-destruct timer started"
+            ? `${TRASH_RETENTION_DAYS}-day self-destruct timer started`
             : action === "file.move"
               ? "Moved to another folder"
               : "File metadata updated",
