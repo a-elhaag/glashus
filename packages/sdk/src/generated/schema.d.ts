@@ -39,6 +39,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/export/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Files to put in the ZIP; their total size is now counted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ZipExportResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The files do not fit in this month's download cap */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/files/{exportId}/url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    exportId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ZipExportFileRequest"];
+                };
+            };
+            responses: {
+                /** @description Short-lived URL for one file of the export */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ZipExportFileResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Export not found or expired */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description File already fetched, changed or no longer available */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -2124,6 +2245,34 @@ export interface components {
              */
             timestamp: string;
         };
+        ZipExportResponse: {
+            exportId: string;
+            /** Format: date-time */
+            expiresAt: string;
+            totalBytes: number;
+            files: {
+                fileId: string;
+                path: string;
+                size: number;
+            }[];
+            skippedCount: number;
+        };
+        ErrorResponse: {
+            error: components["schemas"]["ErrorDetail"];
+        };
+        ErrorDetail: {
+            /** @example UNAUTHORIZED */
+            code: string;
+            /** @example Missing or invalid Bearer token. */
+            message: string;
+        };
+        ZipExportFileResponse: {
+            /** Format: uri */
+            downloadUrl: string;
+        };
+        ZipExportFileRequest: {
+            fileId: string;
+        };
         MeResponse: {
             user: components["schemas"]["UserProfile"];
             usage: components["schemas"]["MonthlyUsage"];
@@ -2174,15 +2323,6 @@ export interface components {
             downloadCapBytes: number;
             /** @example 0 */
             aiReads: number;
-        };
-        ErrorResponse: {
-            error: components["schemas"]["ErrorDetail"];
-        };
-        ErrorDetail: {
-            /** @example UNAUTHORIZED */
-            code: string;
-            /** @example Missing or invalid Bearer token. */
-            message: string;
         };
         UpdateMeRequest: {
             name?: string;
