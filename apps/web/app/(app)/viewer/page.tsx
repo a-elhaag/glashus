@@ -3,6 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { PREVIEW_PDF_EXTENSIONS } from "@workspace/schema"
 import {
   Button,
   Chip,
@@ -122,6 +123,10 @@ function ViewerInner() {
   const [urlError, setUrlError] = React.useState<string | null>(null)
   const [textContent, setTextContent] = React.useState<string | null>(null)
   const [textError, setTextError] = React.useState<string | null>(null)
+  // Set when an Office file is being shown as the PDF made from it.
+  const [isOfficePdf, setIsOfficePdf] = React.useState(false)
+  // A conversion can take a while; only the latest request may update the screen.
+  const previewRequestRef = React.useRef(0)
 
   const [findings, setFindings] = React.useState<FindingData[]>([])
   const [askInput, setAskInput] = React.useState("")
@@ -169,6 +174,9 @@ function ViewerInner() {
   }, [])
 
   const loadSignedPreview = React.useCallback(async (target: FileData) => {
+    const request = ++previewRequestRef.current
+    const isStale = () => previewRequestRef.current !== request
+    setIsOfficePdf(false)
     if (target.scanStatus !== "clean") {
       setInlineUrl(null)
       setUrlError(
@@ -183,11 +191,28 @@ function ViewerInner() {
     setTextContent(null)
     setTextError(null)
     try {
+      const ext = extractExt(target.name).toLowerCase()
+      if (PREVIEW_PDF_EXTENSIONS.some((type) => type === ext)) {
+        // Asked first, so a PDF preview does not also fetch the original.
+        const pdf = await glashusApi
+          .POST("/v1/files/{id}/preview-pdf", {
+            params: { path: { id: target.id } },
+          })
+          .catch(() => null)
+        if (isStale()) return
+        if (pdf?.data) {
+          setIsOfficePdf(true)
+          setInlineUrl(pdf.data.previewUrl)
+          return
+        }
+        // Otherwise carry on to the text preview below.
+      }
       const res = unwrapApi(
         await glashusApi.POST("/v1/files/{id}/download-url", {
           params: { path: { id: target.id }, query: { inline: "true" } },
         })
       )
+      if (isStale()) return
       setInlineUrl(res.downloadUrl)
 
       const kind = detectPreviewKind(target)
@@ -198,6 +223,7 @@ function ViewerInner() {
               params: { path: { id: target.id } },
             })
           )
+          if (isStale()) return
           setTextContent(
             preview.truncated
               ? `${preview.text}\n\n… [Truncated document preview]`
@@ -225,12 +251,13 @@ function ViewerInner() {
         }
       }
     } catch (err) {
+      if (isStale()) return
       setInlineUrl(null)
       setUrlError(
         err instanceof Error ? err.message : "Could not obtain signed preview URL."
       )
     } finally {
-      setUrlLoading(false)
+      if (!isStale()) setUrlLoading(false)
     }
   }, [])
 
@@ -470,7 +497,7 @@ function ViewerInner() {
     }
   }
 
-  const kind = file ? detectPreviewKind(file) : "other"
+  const kind = !file ? "other" : isOfficePdf ? "pdf" : detectPreviewKind(file)
   const activeFindings = findings.filter((f) => !f.safe)
   const railFiles = React.useMemo(() => {
     const q = railFilter.trim().toLowerCase()

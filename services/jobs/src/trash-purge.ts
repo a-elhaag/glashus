@@ -18,6 +18,11 @@ export type PurgeFirestore = Omit<CleanupFirestore, "collection"> & {
   }
 }
 
+/** The clean bucket, which also holds one PDF preview per file version. */
+export type PurgeCleanBucket = CleanupBucket & {
+  deleteFiles: (options: { prefix: string }) => Promise<unknown>
+}
+
 export type ExpiredTrashFile = {
   uid: string
   fileId: string
@@ -77,7 +82,7 @@ export async function findExpiredTrashFiles(
 
 export type PurgeTrashFileParams = {
   db: PurgeFirestore
-  cleanBucket: CleanupBucket
+  cleanBucket: PurgeCleanBucket
   quarantineBucket: CleanupBucket
   uid: string
   fileId: string
@@ -173,6 +178,7 @@ export async function purgeTrashFile(
   for (const [bucket, path] of objects) {
     await bucket.file(path).delete({ ignoreNotFound: true })
   }
+  await cleanBucket.deleteFiles({ prefix: `users/${uid}/previews/${fileId}/` })
 
   const shares = await db
     .collection("shares")
@@ -213,7 +219,7 @@ export async function purgeTrashFile(
 
 export type RunTrashPurgeJobParams = {
   db: PurgeFirestore
-  cleanBucket: CleanupBucket
+  cleanBucket: PurgeCleanBucket
   quarantineBucket: CleanupBucket
   uids?: readonly string[]
   now?: Date

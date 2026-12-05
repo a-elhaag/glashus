@@ -12,6 +12,7 @@ export {
   runTrashPurgeJob,
   type ExpiredTrashFile,
   type FindExpiredTrashFilesParams,
+  type PurgeCleanBucket,
   type PurgeFirestore,
   type PurgeTrashFileParams,
   type RunTrashPurgeJobParams,
