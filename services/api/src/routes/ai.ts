@@ -35,6 +35,7 @@ import {
 import { rankEvidence, evidenceReads, resolveCitations, type RetrievalCandidate } from "../core/ask-retrieval.js"
 import { indexMaskedExcerpt } from "../core/embeddings.js"
 import { getEnv } from "../core/env.js"
+import { extractAiText, isPdfFile } from "../core/extract-text.js"
 import {
   generateMaskedAnswer,
   generateSuggestedFileNames,
@@ -505,7 +506,7 @@ export function registerAiRoutes(app: ApiApp): void {
       return c.json(
         {
           answer:
-            "No consented text-readable files matched this scope yet. Upload a text, markdown, CSV, or JSON file in a consented folder first.",
+            "No consented readable files matched this scope yet. Upload a PDF, text, markdown, CSV, or JSON file in a consented folder first.",
           citations: [],
           maskedCount: 0,
           ignoredCount: 0,
@@ -530,12 +531,13 @@ export function registerAiRoutes(app: ApiApp): void {
     for (const { file, folder } of plan.candidates) {
       let sample: Buffer
       try {
-        sample = (await readCleanSample(uid, file.id, 32 * 1024)).sample
+        const sampleBytes = isPdfFile(file.name, file.mime) ? 256 * 1024 : 32 * 1024
+        sample = (await readCleanSample(uid, file.id, sampleBytes)).sample
       } catch {
         continue
       }
       const { cleanText, strippedCount } = stripPromptInjection(
-        sample.toString("utf8")
+        extractAiText(file.name, file.mime, sample)
       )
       // DLP failure must fail closed, not silently fall back to unchecked text.
       const masked = await maskForVertex(cleanText)
@@ -674,7 +676,9 @@ export function registerAiRoutes(app: ApiApp): void {
     }
 
     const { sample } = await readCleanSample(uid, file.id)
-    const { cleanText } = stripPromptInjection(sample.toString("utf8"))
+    const { cleanText } = stripPromptInjection(
+      extractAiText(file.name, file.mime, sample)
+    )
     const masked = await maskForVertex(cleanText)
     const excerpt = truncateUtf8(masked.text, MAX_CONTEXT_BYTES)
     if (!excerpt.trim()) {
