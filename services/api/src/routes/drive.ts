@@ -6,6 +6,7 @@ import {
   CreateFolderRequestSchema,
   DownloadUrlResponseSchema,
   EmptyTrashResponseSchema,
+  TRASH_RETENTION_DAYS,
   ErrorResponseSchema,
   FileFindingsResponseSchema,
   FileListResponseSchema,
@@ -69,6 +70,7 @@ import {
   readCleanSample,
   writeRedactedToClean,
 } from "../core/storage.js"
+import { assertInTrash, updateUnlessPurging } from "../core/trash.js"
 import {
   adjustBytesUsed,
   computeNextVersion,
@@ -346,6 +348,10 @@ const updateFileRoute = createRoute({
       description: "File or target folder not found",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
+    409: {
+      description: "File is being permanently deleted",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
   },
 })
 
@@ -365,6 +371,10 @@ const restoreFileRoute = createRoute({
       description: "File not found",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
+    409: {
+      description: "File is being permanently deleted",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
   },
 })
 
@@ -382,6 +392,10 @@ const deleteFileRoute = createRoute({
     },
     404: {
       description: "File not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    409: {
+      description: "File must be in Trash before deleting forever",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
   },
@@ -1570,7 +1584,7 @@ export function registerDriveRoutes(app: ApiApp): void {
       if (body.trashed) {
         updates.trashedAt = now
         updates.purgeAt = new Date(
-          Date.now() + 30 * 24 * 60 * 60 * 1000
+          Date.now() + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000
         ).toISOString()
       } else {
         updates.trashedAt = null
@@ -1579,7 +1593,7 @@ export function registerDriveRoutes(app: ApiApp): void {
     }
 
     const action = fileUpdateAction(snap.data()!.folderId ?? null, body)
-    await ref.set(updates, { merge: true })
+    await updateUnlessPurging(db, ref, updates)
     const updatedSnap = await ref.get()
     const file = toFileRecord(id, updatedSnap.data()!)
 
@@ -1600,7 +1614,7 @@ export function registerDriveRoutes(app: ApiApp): void {
             ? "Blocked sharing original"
             : "Allowed sharing original"
           : action === "file.trash"
-            ? "30-day self-destruct timer started"
+            ? `${TRASH_RETENTION_DAYS}-day self-destruct timer started`
             : action === "file.move"
               ? "Moved to another folder"
               : "File metadata updated",
@@ -1623,10 +1637,11 @@ export function registerDriveRoutes(app: ApiApp): void {
     if (!snap.exists || !snap.data()) {
       throw new HTTPException(404, { message: "File not found." })
     }
-    await ref.set(
-      { trashedAt: null, purgeAt: null, updatedAt: new Date().toISOString() },
-      { merge: true }
-    )
+    await updateUnlessPurging(db, ref, {
+      trashedAt: null,
+      purgeAt: null,
+      updatedAt: new Date().toISOString(),
+    })
     const updated = await ref.get()
     const file = toFileRecord(id, updated.data()!)
 
@@ -1646,6 +1661,7 @@ export function registerDriveRoutes(app: ApiApp): void {
     const { id } = c.req.valid("param")
     const db = getAdminDb()
     const snap = await userCollection(db, uid, "files").doc(id).get()
+    assertInTrash(snap.data())
     const name = String(snap.data()?.name ?? id)
     await permanentlyDeleteFile(uid, id)
 
