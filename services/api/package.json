@@ -10,7 +10,7 @@
     "lint": "eslint",
     "format": "prettier --write \"**/*.ts\"",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/core/*.test.ts",
+    "test": "tsx --experimental-test-module-mocks --test src/core/*.test.ts src/routes/*.test.ts",
     "openapi:export": "tsx src/scripts/export-openapi.ts"
   },
   "dependencies": {
