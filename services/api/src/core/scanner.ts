@@ -239,7 +239,8 @@ export function stripPromptInjection(input: string): {
 } {
   let strippedCount = 0
   const keptLines = input.split(/\r?\n/).filter((line) => {
-    const flagged = INJECTION_LINE_PATTERNS.some((re) => re.test(line))
+    const screeningText = line.normalize("NFKC")
+    const flagged = INJECTION_LINE_PATTERNS.some((re) => re.test(screeningText))
     if (flagged) {
       strippedCount += 1
       return false

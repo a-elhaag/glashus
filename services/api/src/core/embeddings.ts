@@ -66,12 +66,12 @@ export async function indexMaskedExcerpt(
   read: PendingAiRead,
   excerpt: string,
   redactionSpans: { start: number; end: number }[]
-): Promise<void> {
+): Promise<{ chunk: EmbeddingChunk; vector: number[] }[]> {
   if (read.sourceVersion === undefined || read.sourceUpdatedAt === undefined) {
     throw new AiConsentChangedError()
   }
   const chunks = splitEmbeddingChunks(excerpt)
-  if (chunks.length === 0) return
+  if (chunks.length === 0) return []
   const sourceHash = contentHash(excerpt)
   const refs = Array.from({ length: MAX_CHUNKS }, (_, index) =>
     db
@@ -163,4 +163,5 @@ export async function indexMaskedExcerpt(
     return true
   })
   if (!written) throw new AiConsentChangedError()
+  return records
 }
