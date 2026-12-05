@@ -96,3 +96,20 @@ export async function checkCanaryOpen(
     console.error("Could not check for a canary")
   }
 }
+
+/**
+ * Leaves bait files out of what the AI reads. It reads whole folders by itself,
+ * so alerting there would fire on the owner's own questions.
+ */
+export async function withoutBaitFiles<T extends { id: string }>(
+  db: Firestore,
+  uid: string,
+  files: T[]
+): Promise<T[]> {
+  const canaries = await db
+    .collection("canaries")
+    .where("ownerUid", "==", uid)
+    .get()
+  const bait = new Set(canaries.docs.map((doc) => doc.data().fileId))
+  return files.filter((file) => !bait.has(file.id))
+}

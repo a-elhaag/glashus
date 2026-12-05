@@ -75,17 +75,13 @@ function ViewerInner() {
 
   const [selectedId, setSelectedId] = React.useState<string>(paramFileId ?? "")
   React.useEffect(() => {
-    if (paramFileId) {
-      setSelectedId(paramFileId)
-      return
-    }
-    if (!selectedId && files[0]) {
-      setSelectedId(files[0].id)
-    }
-  }, [files, paramFileId, selectedId])
+    if (paramFileId) setSelectedId(paramFileId)
+  }, [paramFileId])
 
+  // Never picked for the user: a preview counts as opening the file, and would
+  // set off a canary the user did not choose to open.
   const file = React.useMemo(
-    () => files.find((f) => f.id === selectedId) ?? files[0] ?? null,
+    () => files.find((f) => f.id === selectedId) ?? null,
     [files, selectedId]
   )
 
@@ -405,6 +401,29 @@ function ViewerInner() {
         {filesLoading ? (
           <div className="glass card" style={{ padding: 24 }}>
             <span className="sm muted">Loading files…</span>
+          </div>
+        ) : !file && files.length > 0 ? (
+          <div className="glass card col" style={{ padding: 28, gap: 10 }}>
+            <span className="h2">Choose a file to view</span>
+            <select
+              aria-label="Select file to view"
+              className="input"
+              value=""
+              onChange={(e) => {
+                const id = e.target.value
+                setSelectedId(id)
+                router.replace(`/viewer?fileId=${encodeURIComponent(id)}`)
+              }}
+            >
+              <option value="" disabled>
+                Select a file…
+              </option>
+              {files.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} ({formatBytes(item.size)})
+                </option>
+              ))}
+            </select>
           </div>
         ) : !file ? (
           <div className="glass card col" style={{ padding: 28, gap: 10 }}>

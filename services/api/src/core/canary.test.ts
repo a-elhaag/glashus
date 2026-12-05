@@ -8,6 +8,7 @@ import {
   CANARY_TRIGGER_ACTION,
   checkCanaryOpen,
   recordCanaryOpen,
+  withoutBaitFiles,
 } from "./canary.js"
 
 type Data = Record<string, unknown>
@@ -177,4 +178,12 @@ test("a failed check does not fail the request", async (t) => {
 
   await checkCanaryOpen(broken, "u1", "bait", source)
   assert.equal(logged.mock.callCount(), 1)
+})
+
+test("leaves the user's bait files out of what the AI reads", async () => {
+  const { db } = account()
+  const files = [{ id: "bait" }, { id: "notes" }]
+
+  assert.deepEqual(await withoutBaitFiles(db, "u1", files), [{ id: "notes" }])
+  assert.deepEqual(await withoutBaitFiles(db, "u2", files), files)
 })

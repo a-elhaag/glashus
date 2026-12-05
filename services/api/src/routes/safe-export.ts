@@ -12,6 +12,7 @@ import {
 import type { Firestore } from "firebase-admin/firestore"
 import { requireAuth, userCollection } from "../core/auth.js"
 import { appendAuditEvent, writeAuditEvent } from "../core/audit.js"
+import { checkCanaryOpen } from "../core/canary.js"
 import { inspectExportText } from "../core/export-dlp.js"
 import { getAdminDb } from "../core/firebase.js"
 import {
@@ -233,6 +234,10 @@ export function registerSafeExportRoutes(app: ApiApp): void {
       target: ref.id,
     })
     await batch.commit()
+    // The text of every selected file leaves the drive with this response.
+    for (const id of fileIds) {
+      await checkCanaryOpen(db, uid, id, "Signed-in session · AI-safe export")
+    }
     return c.json(
       { exportId: ref.id, documents, maskedCount: references.length },
       200
