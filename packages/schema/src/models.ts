@@ -1,5 +1,11 @@
 import { z } from "@hono/zod-openapi"
-import { MAX_EXPORT_FILES, MAX_RESTORE_BYTES } from "./constants.js"
+import {
+  MAX_EXPORT_FILES,
+  MAX_RESTORE_BYTES,
+  SEARCH_DEFAULT_LIMIT,
+  SEARCH_MAX_LIMIT,
+  SEARCH_MAX_QUERY_LENGTH,
+} from "./constants.js"
 
 export const ErrorDetailSchema = z
   .object({
@@ -636,6 +642,32 @@ export type RequestVersionUploadRequest = z.infer<
   typeof RequestVersionUploadRequestSchema
 >
 export type DownloadUrlResponse = z.infer<typeof DownloadUrlResponseSchema>
+
+export const SearchFileTypeSchema = z
+  .enum(["pdf", "image", "video", "audio", "text", "document"])
+  .openapi("SearchFileType")
+export type SearchFileType = z.infer<typeof SearchFileTypeSchema>
+
+/** Query of `GET /v1/search`: `q` matches names, the rest filter on metadata. */
+export const SearchQuerySchema = z.object({
+  q: z.string().trim().min(1).max(SEARCH_MAX_QUERY_LENGTH),
+  type: SearchFileTypeSchema.optional(),
+  folderId: z.string().min(1).max(128).optional(),
+  exposure: ExposureLevelSchema.optional(),
+  updatedAfter: z.string().datetime().optional(),
+  limit: z.coerce.number().int().min(1).max(SEARCH_MAX_LIMIT).default(SEARCH_DEFAULT_LIMIT),
+})
+export type SearchQuery = z.infer<typeof SearchQuerySchema>
+
+export const SearchResponseSchema = z
+  .object({
+    folders: z.array(FolderSchema),
+    files: z.array(FileRecordSchema),
+    // All matches, including those beyond the limit.
+    total: z.number().int().nonnegative(),
+  })
+  .openapi("SearchResponse")
+export type SearchResponse = z.infer<typeof SearchResponseSchema>
 
 export const ZipExportResponseSchema = z.object({
   exportId: z.string().min(1),
