@@ -240,6 +240,20 @@ export async function readCleanSample(
   return { sample, contentType }
 }
 
+/** For files the API writes itself, which never pass through quarantine. */
+export async function writeFileToClean(
+  uid: string,
+  fileId: string,
+  content: Buffer,
+  contentType: string
+): Promise<void> {
+  const storage = await getStorage()
+  await storage
+    .bucket(getEnv().GCS_CLEAN_BUCKET)
+    .file(getCleanPath(uid, fileId))
+    .save(content, { contentType, resumable: false })
+}
+
 export async function writeRedactedToClean(
   uid: string,
   fileId: string,
