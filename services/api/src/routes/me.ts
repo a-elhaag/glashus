@@ -19,7 +19,7 @@ import {
   incrementMonthlyDownloadBytes,
   writeAuditEvent,
 } from "../core/audit.js"
-import { checkCanaryOpen } from "../core/canary.js"
+import { checkCanaryOpen, withoutBaitFiles } from "../core/canary.js"
 import { sessionSource } from "../core/canary-source.js"
 import { rememberDevice, requestDevice } from "../core/devices.js"
 import { getAdminDb } from "../core/firebase.js"
@@ -172,7 +172,8 @@ export function registerMeRoutes(app: ApiApp): void {
       userCollection(db, uid, "files").get(),
     ])
     const all = filesSnap.docs.map((d) => toFileRecord(d.id, d.data()))
-    const files = all.filter(isExportable)
+    const nonBait = await withoutBaitFiles(db, uid, all)
+    const files = nonBait.filter(isExportable)
     const paths = zipPaths(
       files,
       foldersSnap.docs.map((d) => toFolder(d.id, d.data()))
@@ -208,7 +209,7 @@ export function registerMeRoutes(app: ApiApp): void {
           path: paths.get(file.id)!,
           size: file.size,
         })),
-        skippedCount: all.filter(
+        skippedCount: nonBait.filter(
           (file) => file.trashedAt === null && !isExportable(file)
         ).length,
       },

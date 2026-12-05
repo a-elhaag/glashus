@@ -186,3 +186,20 @@ test("refuses an expired or unknown export", async () => {
     assert.equal(response.status, 404)
   }
 })
+
+test("excludes canary bait files from ZIP export", async () => {
+  documents.set("canaries/c1", {
+    ownerUid: "u1",
+    fileId: "a",
+    status: "armed",
+  })
+
+  const result = await start()
+
+  assert.deepEqual(
+    result.files.map((file) => file.fileId),
+    ["b"]
+  )
+  assert.equal(result.totalBytes, 50)
+  assert.equal(result.skippedCount, 1)
+})
