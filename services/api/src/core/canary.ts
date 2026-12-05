@@ -9,6 +9,9 @@ export const CANARY_TRIGGER_ACTION = "canary.trigger"
 // A preview followed by a download is one visit, not two alarms.
 export const CANARY_REPEAT_WINDOW_MS = 5 * 60 * 1000
 
+/** Who opened it, as shown in the history. A function is only run for bait. */
+export type OpenSource = string | (() => Promise<string>)
+
 /**
  * Records an open of a file, if it is the bait of one of the user's canaries.
  * Every open of an armed or triggered canary goes to the trigger history.
@@ -18,8 +21,7 @@ export async function recordCanaryOpen(
   db: Firestore,
   uid: string,
   fileId: string,
-  /** Who opened it, as shown in the history. */
-  source: string,
+  source: OpenSource,
   now: number
 ): Promise<boolean> {
   const matches = await db
@@ -30,6 +32,7 @@ export async function recordCanaryOpen(
   if (!ref) return false
 
   const time = new Date(now).toISOString()
+  const openedBy = typeof source === "string" ? source : await source()
 
   // One transaction, so opens that arrive together raise one alert.
   return db.runTransaction(async (tx) => {
@@ -54,7 +57,7 @@ export async function recordCanaryOpen(
       canaryId: ref.id,
       canaryName: name,
       when: time,
-      source,
+      source: openedBy,
       result: alert ? "alert_sent" : "ignored",
     })
 
@@ -64,7 +67,7 @@ export async function recordCanaryOpen(
     tx.update(ref, {
       status: "triggered",
       lastTriggeredAt: time,
-      detail: `Opened by: ${source}`,
+      detail: `Opened by: ${openedBy}`,
       ...(alert && { lastAlertAt: now }),
     })
     if (alert) {
@@ -72,7 +75,7 @@ export async function recordCanaryOpen(
         action: CANARY_TRIGGER_ACTION,
         category: "security",
         title: `Canary opened: ${name}`,
-        detail: source,
+        detail: openedBy,
         target: ref.id,
       })
     }
@@ -88,7 +91,7 @@ export async function checkCanaryOpen(
   db: Firestore,
   uid: string,
   fileId: string,
-  source: string
+  source: OpenSource
 ): Promise<void> {
   try {
     await recordCanaryOpen(db, uid, fileId, source, Date.now())

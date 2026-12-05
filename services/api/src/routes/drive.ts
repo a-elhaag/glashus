@@ -27,6 +27,7 @@ import {
 } from "@workspace/schema"
 import { requireAuth, userCollection } from "../core/auth.js"
 import { checkCanaryOpen } from "../core/canary.js"
+import { sessionSource } from "../core/canary-source.js"
 import { destructiveChange, fileUpdateAction } from "../core/change-log.js"
 import { checkForMassChange } from "../core/mass-change-alert.js"
 import { countFilesInTree } from "../core/folder-count.js"
@@ -1703,7 +1704,13 @@ export function registerDriveRoutes(app: ApiApp): void {
       db,
       uid,
       id,
-      `Signed-in session · ${isInline ? "preview" : "download"}`
+      () =>
+        sessionSource(
+          db,
+          uid,
+          (name) => c.req.header(name),
+          isInline ? "preview" : "download"
+        )
     )
 
     return c.json(
