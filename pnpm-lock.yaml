@@ -321,6 +321,31 @@ importers:
         specifier: ^5
         version: 5.9.3
 
+  services/preview:
+    dependencies:
+      '@workspace/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+    devDependencies:
+      '@types/node':
+        specifier: ^20
+        version: 20.19.43
+      '@workspace/eslint-config':
+        specifier: workspace:*
+        version: link:../../packages/eslint-config
+      '@workspace/typescript-config':
+        specifier: workspace:*
+        version: link:../../packages/typescript-config
+      eslint:
+        specifier: ^10
+        version: 10.14.0(jiti@2.7.0)(supports-color@10.2.2)
+      tsx:
+        specifier: ^4.19.3
+        version: 4.23.15
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
   services/scanner:
     dependencies:
       '@google-cloud/firestore':
