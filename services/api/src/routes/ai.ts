@@ -21,6 +21,7 @@ import {
   type CanaryTrigger,
 } from "@workspace/schema"
 import { assertOwnership, requireAuth, userCollection } from "../core/auth.js"
+import { withoutBaitFiles } from "../core/canary.js"
 import { newBaitFile } from "../core/canary-file.js"
 import { appendAuditEvent, writeAuditEvent } from "../core/audit.js"
 import { planAiRead, type PendingAiRead } from "../core/consent.js"
@@ -437,7 +438,11 @@ export function registerAiRoutes(app: ApiApp): void {
     const plan = planAiRead({
       accountMode: userSnap.data()?.aiMode,
       folders: foldersSnap.docs.map((d) => toFolder(d.id, d.data())),
-      files: filesSnap.docs.map((d) => toFileRecord(d.id, d.data())),
+      files: await withoutBaitFiles(
+        db,
+        uid,
+        filesSnap.docs.map((d) => toFileRecord(d.id, d.data()))
+      ),
       folderId,
       confirmedFolderIds,
     })
