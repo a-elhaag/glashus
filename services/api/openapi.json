@@ -2960,6 +2960,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "File is being permanently deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -2996,6 +3006,16 @@
           },
           "404": {
             "description": "File not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "File must be in Trash before deleting forever",
             "content": {
               "application/json": {
                 "schema": {
@@ -3140,6 +3160,16 @@
           },
           "404": {
             "description": "File not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "File is being permanently deleted",
             "content": {
               "application/json": {
                 "schema": {
