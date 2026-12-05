@@ -9,6 +9,7 @@ import { registerDriveRoutes } from "./routes/drive.js"
 import { registerMeRoutes } from "./routes/me.js"
 import { registerPreviewRoutes } from "./routes/preview.js"
 import { registerSafeExportRoutes } from "./routes/safe-export.js"
+import { registerSearchRoutes } from "./routes/search.js"
 import { registerSharingRoutes } from "./routes/sharing.js"
 
 export const OPENAPI_CONFIG = {
@@ -128,6 +129,7 @@ registerMeRoutes(app)
 registerSafeExportRoutes(app)
 registerDriveRoutes(app)
 registerPreviewRoutes(app)
+registerSearchRoutes(app)
 registerSharingRoutes(app)
 registerAiRoutes(app)
 registerCleanupRoutes(app)

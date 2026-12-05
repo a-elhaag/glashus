@@ -2,7 +2,22 @@ import { pathToFileURL } from "node:url"
 import { Storage } from "@google-cloud/storage"
 import { getApps, initializeApp } from "firebase-admin/app"
 import { getFirestore } from "firebase-admin/firestore"
+import { runTrashPurgeJob, type PurgeFirestore } from "./trash-purge.js"
 import { runVersionCleanupJob, type CleanupFirestore } from "./version-cleanup.js"
+
+export {
+  findExpiredTrashFiles,
+  isExpiredTrash,
+  purgeTrashFile,
+  runTrashPurgeJob,
+  type ExpiredTrashFile,
+  type FindExpiredTrashFilesParams,
+  type PurgeCleanBucket,
+  type PurgeFirestore,
+  type PurgeTrashFileParams,
+  type RunTrashPurgeJobParams,
+  type RunTrashPurgeJobResult,
+} from "./trash-purge.js"
 
 export {
   getChunkObjectPath,
@@ -29,6 +44,10 @@ async function main(): Promise<void> {
   if (!cleanBucket) {
     throw new Error("GCS_CLEAN_BUCKET environment variable is required.")
   }
+  const quarantineBucket = process.env.GCS_QUARANTINE_BUCKET
+  if (!quarantineBucket) {
+    throw new Error("GCS_QUARANTINE_BUCKET environment variable is required.")
+  }
 
   const projectId = process.env.GCP_PROJECT_ID
   if (getApps().length === 0) {
@@ -48,6 +67,15 @@ async function main(): Promise<void> {
     bucket,
   })
   console.log(JSON.stringify({ job: "version-cleanup", ...summary }))
+
+  const purge = await runTrashPurgeJob({
+    db: db as unknown as PurgeFirestore,
+    cleanBucket: bucket,
+    quarantineBucket: storage.bucket(quarantineBucket),
+  })
+  console.log(JSON.stringify({ job: "trash-purge", ...purge }))
+  // Report the run as failed so that it is noticed; the next run retries.
+  if (purge.filesFailed > 0) process.exitCode = 1
 }
 
 const isMain =
@@ -56,7 +84,7 @@ const isMain =
 
 if (isMain) {
   main().catch((error) => {
-    console.error("Version cleanup job failed:", error)
+    console.error("Scheduled jobs failed:", error)
     process.exitCode = 1
   })
 }

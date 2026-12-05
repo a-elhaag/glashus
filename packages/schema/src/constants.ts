@@ -15,3 +15,8 @@ export const MAX_RESTORE_BYTES = 512 * 1024
 export const PREVIEW_PDF_EXTENSIONS = ["docx", "xlsx", "pptx"] as const
 export const PREVIEW_MAX_SOURCE_BYTES = 25 * 1024 * 1024 // 25 MB
 export const PREVIEW_CONVERT_TIMEOUT_SECONDS = 60
+
+export const SEARCH_DEFAULT_LIMIT = 20
+export const SEARCH_MAX_LIMIT = 50
+export const SEARCH_MAX_QUERY_LENGTH = 100
+export const ZIP_EXPORT_TTL_SECONDS = 6 * 60 * 60 // time to fetch every file
