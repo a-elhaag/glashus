@@ -68,7 +68,7 @@ import {
   readCleanSample,
   writeRedactedToClean,
 } from "../core/storage.js"
-import { updateUnlessPurging } from "../core/trash.js"
+import { assertInTrash, updateUnlessPurging } from "../core/trash.js"
 import {
   adjustBytesUsed,
   computeNextVersion,
@@ -1624,6 +1624,7 @@ export function registerDriveRoutes(app: ApiApp): void {
     const { id } = c.req.valid("param")
     const db = getAdminDb()
     const snap = await userCollection(db, uid, "files").doc(id).get()
+    assertInTrash(snap.data())
     const name = String(snap.data()?.name ?? id)
     await permanentlyDeleteFile(uid, id)
 

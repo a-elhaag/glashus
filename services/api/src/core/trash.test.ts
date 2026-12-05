@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { DocumentReference, Firestore } from "firebase-admin/firestore"
 
-import { updateUnlessPurging } from "./trash.js"
+import { assertInTrash, updateUnlessPurging } from "./trash.js"
 
 type Data = Record<string, unknown>
 
@@ -42,4 +42,11 @@ test("does not recreate a file that is already gone", async () => {
   const { record, restore } = fileRecord(undefined)
   await assert.rejects(restore, { status: 404 })
   assert.equal(record.data, undefined)
+})
+
+test("allows deleting forever only a file that is in Trash", () => {
+  assert.doesNotThrow(() => assertInTrash({ trashedAt: "2026-11-01" }))
+  assert.throws(() => assertInTrash({ trashedAt: null }), { status: 409 })
+  assert.throws(() => assertInTrash({}), { status: 409 })
+  assert.throws(() => assertInTrash(undefined), { status: 404 })
 })

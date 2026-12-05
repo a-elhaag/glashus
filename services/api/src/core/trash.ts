@@ -23,3 +23,15 @@ export async function updateUnlessPurging(
     tx.set(ref, updates, { merge: true })
   })
 }
+
+/** Only a file that is already in Trash may be deleted for good. */
+export function assertInTrash(file: Record<string, unknown> | undefined): void {
+  if (!file) {
+    throw new HTTPException(404, { message: "File not found." })
+  }
+  if (typeof file.trashedAt !== "string") {
+    throw new HTTPException(409, {
+      message: "Move the file to Trash before deleting it forever.",
+    })
+  }
+}
