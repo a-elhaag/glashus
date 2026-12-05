@@ -187,3 +187,18 @@ test("leaves the user's bait files out of what the AI reads", async () => {
   assert.deepEqual(await withoutBaitFiles(db, "u1", files), [{ id: "notes" }])
   assert.deepEqual(await withoutBaitFiles(db, "u2", files), files)
 })
+
+test("works out the source only for bait", async () => {
+  const { db, history } = account()
+  let asked = 0
+  const describe = async () => {
+    asked += 1
+    return source
+  }
+
+  await recordCanaryOpen(db, "u1", "other", describe, now)
+  assert.equal(asked, 0)
+  await recordCanaryOpen(db, "u1", "bait", describe, now)
+  assert.equal(asked, 1)
+  assert.equal(history()[0]!.source, source)
+})
