@@ -11,3 +11,5 @@ export const MAX_EXPORT_FILES = 8
 export const MAX_EXPORT_FILE_BYTES = 64 * 1024
 export const MAX_EXPORT_BYTES = 256 * 1024
 export const MAX_RESTORE_BYTES = 512 * 1024
+
+export const ZIP_EXPORT_TTL_SECONDS = 6 * 60 * 60 // time to fetch every file
