@@ -17,9 +17,9 @@ Glashus is an exposure-aware personal cloud drive built on Google Cloud and Fire
 - `packages/ui` — Shared shadcn/ui & Glashus components
 - `packages/schema` — Shared Zod v4 + OpenAPI schemas and platform quota constants (`@workspace/schema`)
 - `packages/sdk` — Typed `openapi-fetch` client generated from `services/api/openapi.json` (`@workspace/sdk`)
-- `packages/crypto` — KMS envelope encryption and chunking helpers (planned)
+- `packages/crypto` — Cloud KMS envelope encryption and chunking/hashing helpers (`@workspace/crypto`)
 - `services/api` — Hono + `@hono/zod-openapi` API (`@workspace/api`) with Firebase JWT middleware and ownership helpers
-- `services/scanner`, `services/preview`, `services/jobs` — Background Cloud Run workers & scheduled jobs (planned)
+- `services/scanner`, `services/jobs` — ClamAV + DLP scanner container and scheduled version-cleanup job (`services/preview` planned)
 - `infra/` — Terraform configuration for GCP APIs, storage, Firestore, KMS, IAM, and Artifact Registry
 - `firestore.rules`, `firestore.indexes.json`, `firebase.json`, `.firebaserc` — Firebase Auth & Firestore security config
 
@@ -73,3 +73,10 @@ Provisioned in `us-central1`:
    ```bash
    pnpm dlx shadcn@latest add <component> -c apps/web
    ```
+
+## Deployment
+
+- **Infrastructure (`infra/`):** Provision buckets, Firestore, KMS, IAM, and Artifact Registry with Terraform (`cd infra && terraform init && terraform apply`).
+- **API (`services/api`):** Deploy to Cloud Run via `gcloud builds submit --config services/api/cloudbuild.yaml --project glashus-dev` (or `gcloud run deploy glashus-api --source services/api --region us-central1 --project glashus-dev`).
+- **Web (`apps/web`):** Deployed to Vercel (`NEXT_PUBLIC_API_URL=https://glashus-api-ltvmbprniq-uc.a.run.app`).
+- **Scanner (`services/scanner`):** Build with `docker build -f services/scanner/Dockerfile -t glashus-scanner .` and run with `CLAMAV_DB_BUCKET=glashus-dev-clamav-db`.
