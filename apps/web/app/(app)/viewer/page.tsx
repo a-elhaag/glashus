@@ -749,29 +749,29 @@ function ViewerInner() {
                     />
                   </div>
                 ) : kind === "pdf" ? (
-                  <div className="col" style={{ width: "100%", gap: 10 }}>
+                  <div className="col" style={{ width: "100%", height: "100%", gap: 10 }}>
+                    <div className="row between" style={{ padding: "0 4px" }}>
+                      <Chip label="PDF · 60 s signed stream" tone="neutral" />
+                      <Button
+                        label="Open in new tab"
+                        variant="ghost"
+                        size="sm"
+                        icon="external"
+                        href={inlineUrl}
+                      />
+                    </div>
                     <iframe
                       src={inlineUrl}
                       title={file.name}
                       style={{
                         width: "100%",
-                        height: 520,
+                        height: 600,
                         border: "1px solid var(--line)",
-                        borderRadius: 12,
+                        borderRadius: 14,
                         background: "#fff",
+                        boxShadow: "0 12px 32px rgba(30,32,45,0.12)",
                       }}
                     />
-                    <div className="row between xs muted">
-                      <span>Signed PDF stream (60 s TTL)</span>
-                      <a
-                        href={inlineUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ color: "var(--accent)", fontWeight: 600 }}
-                      >
-                        Open PDF in new tab
-                      </a>
-                    </div>
                   </div>
                 ) : kind === "video" ? (
                   <video
