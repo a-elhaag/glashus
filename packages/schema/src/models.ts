@@ -581,6 +581,14 @@ export const DownloadUrlResponseSchema = z
   })
   .openapi("DownloadUrlResponse")
 
+export const FilePreviewTextResponseSchema = z
+  .object({
+    fileId: z.string().min(1),
+    text: z.string(),
+    truncated: z.boolean(),
+  })
+  .openapi("FilePreviewTextResponse")
+
 export type ErrorResponse = z.infer<typeof ErrorResponseSchema>
 export type OkResponse = z.infer<typeof OkResponseSchema>
 export type HealthResponse = z.infer<typeof HealthResponseSchema>

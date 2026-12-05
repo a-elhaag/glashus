@@ -31,7 +31,9 @@ import {
 
 type InspectorTab = "Details" | "Access" | "Versions" | "Ask"
 
-type PreviewKind = "image" | "pdf" | "video" | "audio" | "csv" | "text" | "other"
+type PreviewKind = "image" | "pdf" | "video" | "audio" | "csv" | "text" | "office" | "other"
+
+const OFFICE_EXTS = new Set(["docx", "xlsx", "pptx", "odt", "ods", "odp", "rtf"])
 
 function detectPreviewKind(file: FileData): PreviewKind {
   const mime = file.mime.toLowerCase()
@@ -42,9 +44,19 @@ function detectPreviewKind(file: FileData): PreviewKind {
   if (mime.startsWith("audio/")) return "audio"
   if (mime === "text/csv" || ext === "csv") return "csv"
   if (
+    OFFICE_EXTS.has(ext) ||
+    mime.includes("wordprocessingml") ||
+    mime.includes("spreadsheetml") ||
+    mime.includes("presentationml") ||
+    mime.includes("opendocument") ||
+    mime.includes("rtf")
+  ) {
+    return "office"
+  }
+  if (
     mime.startsWith("text/") ||
     mime === "application/json" ||
-    ["txt", "md", "json", "ts", "tsx", "js", "jsx", "env", "log", "yaml", "yml"].includes(
+    ["txt", "md", "json", "ts", "tsx", "js", "jsx", "env", "log", "yaml", "yml", "xml", "html", "htm"].includes(
       ext
     )
   ) {
@@ -179,7 +191,22 @@ function ViewerInner() {
       setInlineUrl(res.downloadUrl)
 
       const kind = detectPreviewKind(target)
-      if (kind === "text" || kind === "csv") {
+      if (kind === "office") {
+        try {
+          const preview = unwrapApi(
+            await glashusApi.GET("/v1/files/{id}/preview-text", {
+              params: { path: { id: target.id } },
+            })
+          )
+          setTextContent(
+            preview.truncated
+              ? `${preview.text}\n\n… [Truncated document preview]`
+              : preview.text
+          )
+        } catch {
+          setTextError("Could not extract document preview; download the file to view.")
+        }
+      } else if (kind === "text" || kind === "csv") {
         try {
           const resp = await fetch(res.downloadUrl)
           if (!resp.ok) {
@@ -820,7 +847,7 @@ function ViewerInner() {
                       </tbody>
                     </table>
                   </div>
-                ) : (kind === "text" || kind === "csv") && textContent !== null ? (
+                ) : (kind === "text" || kind === "csv" || kind === "office") && textContent !== null ? (
                   <pre
                     style={{
                       width: "100%",

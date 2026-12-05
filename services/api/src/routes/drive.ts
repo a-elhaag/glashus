@@ -9,6 +9,7 @@ import {
   ErrorResponseSchema,
   FileFindingsResponseSchema,
   FileListResponseSchema,
+  FilePreviewTextResponseSchema,
   FileRecordSchema,
   FileVersionListResponseSchema,
   FindingSchema,
@@ -30,6 +31,7 @@ import { checkCanaryOpen } from "../core/canary.js"
 import { sessionSource } from "../core/canary-source.js"
 import { destructiveChange, fileUpdateAction } from "../core/change-log.js"
 import { checkForMassChange } from "../core/mass-change-alert.js"
+import { extractAiText } from "../core/extract-text.js"
 import { countFilesInTree } from "../core/folder-count.js"
 import {
   appendAuditEvent,
@@ -610,6 +612,29 @@ const restoreVersionRoute = createRoute({
     },
     404: {
       description: "File or version not found",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+  },
+})
+
+const previewFileTextRoute = createRoute({
+  method: "get",
+  path: "/v1/files/{id}/preview-text",
+  tags: ["Drive"],
+  security: [{ BearerAuth: [] }],
+  middleware: [requireAuth] as const,
+  request: { params: IdParamSchema },
+  responses: {
+    200: {
+      description: "Extracted readable text preview for clean documents",
+      content: { "application/json": { schema: FilePreviewTextResponseSchema } },
+    },
+    403: {
+      description: "File is not clean",
+      content: { "application/json": { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: "File not found",
       content: { "application/json": { schema: ErrorResponseSchema } },
     },
   },
@@ -1903,5 +1928,40 @@ export function registerDriveRoutes(app: ApiApp): void {
 
     const updatedSnap = await fileRef.get()
     return c.json(toFileRecord(id, updatedSnap.data()!), 200)
+  })
+
+  app.openapi(previewFileTextRoute, async (c) => {
+    const uid = c.get("uid")
+    const { id } = c.req.valid("param")
+    const db = getAdminDb()
+
+    const snap = await userCollection(db, uid, "files").doc(id).get()
+    if (!snap.exists) {
+      throw new HTTPException(404, { message: "File not found." })
+    }
+    const file = toFileRecord(id, snap.data()!)
+    if (file.scanStatus !== "clean") {
+      throw new HTTPException(403, {
+        message: "Preview is only available for clean files.",
+      })
+    }
+
+    const { sample } = await readCleanSample(uid, id, 512 * 1024)
+    const extracted = extractAiText(file.name, file.mime, sample)
+    const maxChars = 60_000
+    const truncated = extracted.length > maxChars || file.size > 512 * 1024
+
+    await checkCanaryOpen(db, uid, id, () =>
+      sessionSource(db, uid, (name) => c.req.header(name), "preview")
+    )
+
+    return c.json(
+      {
+        fileId: id,
+        text: extracted.slice(0, maxChars),
+        truncated,
+      },
+      200
+    )
   })
 }
