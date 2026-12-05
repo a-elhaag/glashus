@@ -127,12 +127,13 @@ const sendWithGoogleAuth: SendRequest = async (request) => {
 export async function inspectText(
   text: string,
   projectId: string,
-  send: SendRequest = sendWithGoogleAuth
+  send: SendRequest = sendWithGoogleAuth,
+  location: string = process.env.DLP_LOCATION ?? "us-central1"
 ): Promise<Detection[]> {
   let body: unknown
   try {
     body = await send({
-      url: `https://dlp.googleapis.com/v2/projects/${encodeURIComponent(projectId)}/locations/us-central1/content:inspect`,
+      url: `https://dlp.googleapis.com/v2/projects/${encodeURIComponent(projectId)}/locations/${encodeURIComponent(location)}/content:inspect`,
       method: "POST",
       timeout: 30000,
       data: { item: { value: text }, inspectConfig: INSPECT_CONFIG },
