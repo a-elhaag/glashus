@@ -668,3 +668,23 @@ export const SearchResponseSchema = z
   })
   .openapi("SearchResponse")
 export type SearchResponse = z.infer<typeof SearchResponseSchema>
+
+export const ZipExportResponseSchema = z.object({
+  exportId: z.string().min(1),
+  expiresAt: z.string().datetime(),
+  totalBytes: z.number().int().nonnegative(),
+  files: z.array(z.object({
+    fileId: z.string().min(1),
+    path: z.string().min(1),
+    size: z.number().int().nonnegative(),
+  })),
+  skippedCount: z.number().int().nonnegative(),
+}).openapi("ZipExportResponse")
+
+export const ZipExportFileRequestSchema = z.object({
+  fileId: z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/),
+}).openapi("ZipExportFileRequest")
+
+export const ZipExportFileResponseSchema = z.object({
+  downloadUrl: z.string().url(),
+}).openapi("ZipExportFileResponse")

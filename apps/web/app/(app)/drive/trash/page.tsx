@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { TRASH_RETENTION_DAYS } from "@workspace/schema"
 import {
   Button,
   FileTile,
@@ -9,6 +10,7 @@ import {
   PageHead,
 } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
+import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { glashusApi } from "@/lib/api"
 import { daysUntil, extractExt } from "@/lib/format"
 import { unwrapApi, useFiles, useInvalidateDrive } from "@/lib/queries"
@@ -21,6 +23,10 @@ export default function TrashPage() {
   const [search, setSearch] = React.useState("")
   const [busyId, setBusyId] = React.useState<string | null>(null)
   const [toastMsg, setToastMsg] = React.useState<string | null>(null)
+  // What is waiting for "Are you sure?": one file, or the whole trash.
+  const [confirming, setConfirming] = React.useState<
+    { kind: "file"; id: string; name: string } | { kind: "all" } | null
+  >(null)
 
   React.useEffect(() => {
     return () => {
@@ -81,6 +87,13 @@ export default function TrashPage() {
     }
   }
 
+  const confirmDelete = () => {
+    if (!confirming) return
+    setConfirming(null)
+    if (confirming.kind === "all") void emptyTrash()
+    else void deleteForever(confirming.id, confirming.name)
+  }
+
   const items = filesQuery.data ?? []
   const filteredItems = React.useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -108,14 +121,14 @@ export default function TrashPage() {
         >
           <Icon glyph="info" size={16} />
           <span className="sm grow">
-            Items are deleted for good after 30 days. Deleting forever frees your storage quota right away.
+            Items are deleted for good after {TRASH_RETENTION_DAYS} days. Deleting forever frees your storage quota right away.
           </span>
           <Button
             label={busyId === "empty-all" ? "Emptying…" : "Empty trash"}
             variant="danger"
             size="sm"
             disabled={items.length === 0 || busyId !== null}
-            onClick={() => void emptyTrash()}
+            onClick={() => setConfirming({ kind: "all" })}
           />
         </div>
 
@@ -141,10 +154,15 @@ export default function TrashPage() {
               </div>
             ) : filteredItems.length > 0 ? (
               filteredItems.map((item) => {
-                const daysLeft = daysUntil(item.purgeAt) ?? 30
+                const daysLeft =
+                  daysUntil(item.purgeAt) ?? TRASH_RETENTION_DAYS
+                const elapsed = TRASH_RETENTION_DAYS - daysLeft
                 const progress = Math.min(
                   100,
-                  Math.max(5, Math.round(((30 - daysLeft) / 30) * 100))
+                  Math.max(
+                    5,
+                    Math.round((elapsed / TRASH_RETENTION_DAYS) * 100)
+                  )
                 )
                 return (
                   <div
@@ -164,7 +182,9 @@ export default function TrashPage() {
                       </div>
                     </div>
                     <span className="sm muted">
-                      {daysLeft} {daysLeft === 1 ? "day" : "days"}
+                      {daysLeft === 0
+                        ? "Due now"
+                        : `${daysLeft} ${daysLeft === 1 ? "day" : "days"}`}
                     </span>
                     <div className="bar" style={{ width: 120 }}>
                       <i style={{ width: `${progress}%` }} />
@@ -183,7 +203,13 @@ export default function TrashPage() {
                       size="sm"
                       icon="trash"
                       disabled={busyId === item.id}
-                      onClick={() => void deleteForever(item.id, item.name)}
+                      onClick={() =>
+                        setConfirming({
+                          kind: "file",
+                          id: item.id,
+                          name: item.name,
+                        })
+                      }
                     />
                   </div>
                 )
@@ -214,6 +240,23 @@ export default function TrashPage() {
           </div>
         ) : null}
       </main>
+      {confirming && (
+        <ConfirmDeleteDialog
+          title={
+            confirming.kind === "all" ? "Empty trash?" : "Delete forever?"
+          }
+          message={
+            confirming.kind === "all"
+              ? `All ${items.length} ${items.length === 1 ? "item" : "items"} in Trash will be deleted for good. This cannot be undone.`
+              : `${confirming.name} will be deleted for good. This cannot be undone.`
+          }
+          confirmLabel={
+            confirming.kind === "all" ? "Empty trash" : "Delete forever"
+          }
+          onConfirm={confirmDelete}
+          onCancel={() => setConfirming(null)}
+        />
+      )}
     </div>
   )
 }
