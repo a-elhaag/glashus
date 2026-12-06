@@ -1,6 +1,8 @@
 "use client"
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useState } from "react"
+import { SEARCH_MAX_LIMIT, SEARCH_MAX_QUERY_LENGTH } from "@workspace/schema"
 import type { components } from "@workspace/sdk"
 import { useAuth } from "@/components/providers"
 import { glashusApi } from "@/lib/api"
@@ -73,6 +75,36 @@ export function useFiles(options?: {
   })
 }
 
+export function useDriveSearch(input: string, folderId?: string, limit = SEARCH_MAX_LIMIT) {
+  const { user } = useAuth()
+  const q = input.trim()
+  const [debounced, setDebounced] = useState("")
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(q), 250)
+    return () => clearTimeout(timer)
+  }, [q])
+  const tooLong = q.length > SEARCH_MAX_QUERY_LENGTH
+  const ready = Boolean(q && !tooLong && q === debounced)
+  const result = useQuery({
+    queryKey: ["drive-search", user?.uid, q, folderId, limit],
+    enabled: Boolean(user && ready),
+    queryFn: async ({ signal }) =>
+      unwrapApi(await glashusApi.GET("/v1/search", {
+        params: { query: { q, folderId, limit } },
+        signal,
+      })),
+  })
+  return {
+    data: user && ready && !result.isError ? result.data : undefined,
+    loading: Boolean(user && q && !tooLong && (!ready || result.isPending || result.isFetching)),
+    error: tooLong
+      ? `Search must be ${SEARCH_MAX_QUERY_LENGTH} characters or fewer.`
+      : ready && result.isError
+        ? result.error.message
+        : null,
+  }
+}
+
 export function useShares() {
   const { user } = useAuth()
   return useQuery({
@@ -143,6 +175,7 @@ export function useInvalidateDrive() {
     void queryClient.invalidateQueries({ queryKey: ["exposure"] })
     void queryClient.invalidateQueries({ queryKey: ["folders"] })
     void queryClient.invalidateQueries({ queryKey: ["files"] })
+    void queryClient.invalidateQueries({ queryKey: ["drive-search"] })
     void queryClient.invalidateQueries({ queryKey: ["shares"] })
     void queryClient.invalidateQueries({ queryKey: ["audit"] })
     void queryClient.invalidateQueries({ queryKey: ["ai-log"] })
