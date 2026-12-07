@@ -251,6 +251,7 @@ function ShareBuilderInner() {
                 <span className="xs muted">1. FILE TO SHARE</span>
                 <select
                   className="input"
+                  aria-label="File to share"
                   value={selectedId}
                   onChange={(e) => {
                     setSelectedId(e.target.value)
@@ -351,6 +352,7 @@ function ShareBuilderInner() {
                 >
                   <button
                     type="button"
+                    aria-pressed={redacted}
                     onClick={() => setRedacted(true)}
                     className="glass-soft col"
                     style={{
@@ -376,6 +378,7 @@ function ShareBuilderInner() {
 
                   <button
                     type="button"
+                    aria-pressed={!redacted}
                     disabled={Boolean(selectedFile?.originalBlocked)}
                     onClick={() => setRedacted(false)}
                     className="glass-soft col"
@@ -586,7 +589,7 @@ function ShareBuilderInner() {
         )}
 
         {toast ? (
-          <div className="toast">
+          <div role="status" aria-live="polite" className="toast">
             <Icon glyph="check" size={14} /> {toast}
           </div>
         ) : null}

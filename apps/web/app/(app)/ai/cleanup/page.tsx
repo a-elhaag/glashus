@@ -347,8 +347,8 @@ export default function CleanupPage() {
         )}
 
         {toast ? (
-          <div className="toast">
-            <span role="status">{toast.message}</span>
+          <div role="status" aria-live="polite" className="toast">
+            <span>{toast.message}</span>
             {toast.undoFileId ? (
               <Button
                 label="Undo"

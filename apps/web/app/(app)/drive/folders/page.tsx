@@ -76,6 +76,7 @@ const SHORTCUT_ROWS: Array<{ label: string; key: string }> = [
   { label: "Select all", key: "⌘A" },
   { label: "Share", key: "S" },
   { label: "Move to folder", key: "M" },
+  { label: "Rename", key: "F2" },
   { label: "Move to trash", key: "⌫" },
   { label: "New folder", key: "N" },
   { label: "List or grid", key: "V" },
@@ -123,6 +124,7 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
   const keysDialogRef = React.useRef<HTMLDivElement | null>(null)
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const newFolderInputId = React.useId()
+  const renameInputId = React.useId()
 
   const [currentFolderId, setCurrentFolderId] = React.useState<string | null>(
     initialFolderId
@@ -136,6 +138,8 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
   const [sharePin, setSharePin] = React.useState(true)
   const [newFolderOpen, setNewFolderOpen] = React.useState(false)
   const [newFolderName, setNewFolderName] = React.useState("")
+  const [renameTarget, setRenameTarget] = React.useState<DriveItem | null>(null)
+  const [renameValue, setRenameValue] = React.useState("")
   const [moveOpen, setMoveOpen] = React.useState(false)
   const [keysOpen, setKeysOpen] = React.useState(false)
   const [dragId, setDragId] = React.useState<string | null>(null)
@@ -249,14 +253,37 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
     () => visibleItems.filter((x) => selected.includes(x.id)),
     [visibleItems, selected]
   )
+  const singleFile = selectedItems.find((x) => !x.folder)
+
+  const descendantFolderIds = React.useMemo(() => {
+    const descendants = new Set<string>()
+    const queue = [...selected]
+    while (queue.length > 0) {
+      const id = queue.shift()!
+      for (const f of folders) {
+        if (f.parentId === id && !descendants.has(f.id)) {
+          descendants.add(f.id)
+          queue.push(f.id)
+        }
+      }
+    }
+    return descendants
+  }, [folders, selected])
 
   const moveTargetFolders = React.useMemo(
     () =>
       folders.filter(
-        (f) => f.id !== currentFolderId && !selected.includes(f.id)
+        (f) =>
+          f.id !== currentFolderId &&
+          !selected.includes(f.id) &&
+          !descendantFolderIds.has(f.id)
       ),
-    [folders, currentFolderId, selected]
+    [folders, currentFolderId, selected, descendantFolderIds]
   )
+
+  const uploadHref = currentFolderId
+    ? `/drive/upload?folderId=${encodeURIComponent(currentFolderId)}`
+    : "/drive/upload"
 
   const computeMenuPoint = React.useCallback(
     (clientX: number, clientY: number, offsetX = 0, offsetY = 0) => {
@@ -280,6 +307,7 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
     setMenu(null)
     setShareOpen(false)
     setNewFolderOpen(false)
+    setRenameTarget(null)
     setMoveOpen(false)
     setKeysOpen(false)
   }, [])
@@ -290,15 +318,26 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
     setNewFolderOpen(true)
   }, [])
 
+  const openRenameModal = React.useCallback((item: DriveItem) => {
+    setMenu(null)
+    setRenameTarget(item)
+    setRenameValue(item.name)
+  }, [])
+
   const openShareModal = React.useCallback(() => {
     setMenu(null)
+    if (!singleFile) {
+      say("Select a file to create a share link")
+      return
+    }
     setShareOpen(true)
-  }, [])
+  }, [singleFile, say])
 
   const openMoveModal = React.useCallback(() => {
     setMenu(null)
+    if (selectedItems.length === 0) return
     setMoveOpen(true)
-  }, [])
+  }, [selectedItems.length])
 
   const openFolder = React.useCallback((folderId: string | null) => {
     setCurrentFolderId(folderId)
@@ -314,6 +353,7 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
       if (ids.length === 0) return
       setMenu(null)
       setBusy(true)
+      let succeeded = 0
       try {
         for (const id of ids) {
           const item = allItems.find((x) => x.id === id)
@@ -332,15 +372,16 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
               })
             )
           }
+          succeeded += 1
         }
         setSelected([])
-        invalidateDrive()
         say(
-          `Moved ${ids.length} ${ids.length === 1 ? "item" : "items"} out of folder`
+          `Moved ${succeeded} ${succeeded === 1 ? "item" : "items"} out of folder`
         )
       } catch (err) {
         say(err instanceof Error ? err.message : "Delete failed")
       } finally {
+        if (succeeded > 0) invalidateDrive()
         setBusy(false)
       }
     },
@@ -355,6 +396,7 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
       setDragId(null)
       setOverId(null)
       setBusy(true)
+      let succeeded = 0
       try {
         for (const id of ids) {
           const item = allItems.find((x) => x.id === id)
@@ -374,18 +416,19 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
               })
             )
           }
+          succeeded += 1
         }
         setSelected([])
-        invalidateDrive()
         const targetName = targetFolderId
           ? (folderMap.get(targetFolderId)?.name ?? "folder")
           : "Drive root"
         say(
-          `Moved ${ids.length} ${ids.length === 1 ? "item" : "items"} to ${targetName}`
+          `Moved ${succeeded} ${succeeded === 1 ? "item" : "items"} to ${targetName}`
         )
       } catch (err) {
         say(err instanceof Error ? err.message : "Move failed")
       } finally {
+        if (succeeded > 0) invalidateDrive()
         setBusy(false)
       }
     },
@@ -423,6 +466,48 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
     [newFolderName, currentFolderId, invalidateDrive, say]
   )
 
+  const handleRename = React.useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault()
+      if (!renameTarget) return
+      const nextName = renameValue.trim()
+      if (!nextName) {
+        say("Name cannot be empty")
+        return
+      }
+      if (nextName === renameTarget.name) {
+        setRenameTarget(null)
+        return
+      }
+      setBusy(true)
+      try {
+        if (renameTarget.folder) {
+          unwrapApi(
+            await glashusApi.PATCH("/v1/folders/{id}", {
+              params: { path: { id: renameTarget.id } },
+              body: { name: nextName },
+            })
+          )
+        } else {
+          unwrapApi(
+            await glashusApi.PATCH("/v1/files/{id}", {
+              params: { path: { id: renameTarget.id } },
+              body: { name: nextName },
+            })
+          )
+        }
+        setRenameTarget(null)
+        invalidateDrive()
+        say(`Renamed to "${nextName}"`)
+      } catch (err) {
+        say(err instanceof Error ? err.message : "Could not rename")
+      } finally {
+        setBusy(false)
+      }
+    },
+    [renameTarget, renameValue, invalidateDrive, say]
+  )
+
   const handleDownloadSelected = React.useCallback(
     async (fileId?: string) => {
       const targetId =
@@ -435,7 +520,15 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
             params: { path: { id: targetId } },
           })
         )
-        window.open(res.downloadUrl, "_blank", "noopener,noreferrer")
+        const opened = window.open(res.downloadUrl, "_blank", "noopener,noreferrer")
+        if (!opened) {
+          const anchor = document.createElement("a")
+          anchor.href = res.downloadUrl
+          anchor.download = res.name
+          anchor.target = "_blank"
+          anchor.rel = "noopener noreferrer"
+          anchor.click()
+        }
         say(`Download started for ${res.name}`)
       } catch (err) {
         say(err instanceof Error ? err.message : "Download failed")
@@ -577,6 +670,18 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
   }, [newFolderOpen, newFolderInputId])
 
   React.useEffect(() => {
+    if (!renameTarget) return
+    const frame = requestAnimationFrame(() => {
+      const input = document.getElementById(
+        renameInputId
+      ) as HTMLInputElement | null
+      input?.focus()
+      input?.select()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [renameTarget, renameInputId])
+
+  React.useEffect(() => {
     if (!moveOpen) return
     const frame = requestAnimationFrame(() => moveDialogRef.current?.focus())
     return () => cancelAnimationFrame(frame)
@@ -598,7 +703,7 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
     const onKeyDown = (e: KeyboardEvent) => {
       const key = e.key
       if (key === "Escape") {
-        if (menu || shareOpen || newFolderOpen || moveOpen || keysOpen) {
+        if (menu || shareOpen || newFolderOpen || renameTarget || moveOpen || keysOpen) {
           e.preventDefault()
           closeAllOverlays()
         } else if (selected.length > 0) {
@@ -613,7 +718,7 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
         setKeysOpen((cur) => !cur)
         return
       }
-      if (shareOpen || newFolderOpen || moveOpen || keysOpen || menu) return
+      if (shareOpen || newFolderOpen || renameTarget || moveOpen || keysOpen || menu) return
 
       if ((e.metaKey || e.ctrlKey) && key.toLowerCase() === "a") {
         e.preventDefault()
@@ -640,6 +745,11 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
       if ((key === "m" || key === "M") && selected.length > 0) {
         e.preventDefault()
         openMoveModal()
+        return
+      }
+      if (key === "F2" && selectedItems.length === 1 && selectedItems[0]) {
+        e.preventDefault()
+        openRenameModal(selectedItems[0])
         return
       }
       if ((key === "Delete" || key === "Backspace") && selected.length > 0) {
@@ -698,12 +808,15 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
     menu,
     shareOpen,
     newFolderOpen,
+    renameTarget,
     moveOpen,
     keysOpen,
     selected,
+    selectedItems,
     visibleItems,
     closeAllOverlays,
     openNewFolderModal,
+    openRenameModal,
     openShareModal,
     openMoveModal,
     trashItems,
@@ -724,6 +837,14 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
             icon: "folder",
             kbd: "↵",
             onSelect: () => openFolder(singleSelected.id),
+          },
+          {
+            kind: "btn",
+            id: "rename-folder",
+            label: "Rename",
+            icon: "edit",
+            kbd: "F2",
+            onSelect: () => openRenameModal(singleSelected),
           },
           {
             kind: "btn",
@@ -771,6 +892,14 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
         },
         {
           kind: "btn",
+          id: "rename",
+          label: "Rename",
+          icon: "edit",
+          kbd: "F2",
+          onSelect: () => openRenameModal(singleSelected),
+        },
+        {
+          kind: "btn",
           id: "move",
           label: "Move to…",
           icon: "folder",
@@ -810,7 +939,7 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
         id: "upload",
         label: "Upload files",
         icon: "upload",
-        href: "/drive/upload",
+        href: uploadHref,
       },
       { kind: "sep", id: "sep-bg-1" },
       {
@@ -857,6 +986,8 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
     openShareModal,
     openMoveModal,
     openNewFolderModal,
+    openRenameModal,
+    uploadHref,
     handleDownloadSelected,
     trashItems,
   ])
@@ -889,7 +1020,6 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
       ? singleSelected.name
       : `${selectedItems.length} items`
   const shareHasFlag = selectedItems.some((x) => Boolean(x.flag))
-  const singleFile = selectedItems.find((x) => !x.folder)
 
   return (
     <div
@@ -952,7 +1082,7 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
           sub={breadcrumbs.map((b) => b.name).join(" / ")}
           cta="Upload"
           ctaIcon="upload"
-          ctaHref="/drive/upload"
+          ctaHref={uploadHref}
           searchValue={search}
           onSearchChange={(value) => {
             setSearch(value)
@@ -1041,6 +1171,16 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
         {loadError ? (
           <div role="alert" className="glass col center" style={{ borderRadius: 20, padding: 24, gap: 10 }}>
             <span>{loadError}</span>
+            {!searching ? (
+              <Button
+                label="Retry"
+                size="sm"
+                onClick={() => {
+                  void foldersQuery.refetch()
+                  void filesQuery.refetch()
+                }}
+              />
+            ) : null}
           </div>
         ) : null}
         {searching && searchQuery.data && searchQuery.data.total > visibleItems.length ? (
@@ -1122,7 +1262,8 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
                         it.folder &&
                         dragId &&
                         dragId !== it.id &&
-                        !selected.includes(it.id)
+                        !selected.includes(it.id) &&
+                        !descendantFolderIds.has(it.id)
                       ) {
                         e.preventDefault()
                         e.stopPropagation()
@@ -1205,6 +1346,11 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
           >
             {visibleItems.map((it) => {
               const isSelected = selected.includes(it.id)
+              const isDragging =
+                Boolean(dragId) &&
+                (dragId === it.id ||
+                  (isSelected && Boolean(dragId && selected.includes(dragId))))
+              const isOver = overId === it.id
               const subText = it.folder
                 ? `${it.count ?? 0} ${it.count === 1 ? "item" : "items"}`
                 : (it.flag ?? it.size ?? "")
@@ -1212,14 +1358,80 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
               return (
                 <div
                   key={it.id}
-                  className={["gcard item", isSelected ? "on" : ""]
+                  className={[
+                    "gcard item",
+                    isSelected ? "on" : "",
+                    isOver ? "over" : "",
+                    isDragging ? "drag" : "",
+                  ]
                     .filter(Boolean)
                     .join(" ")}
+                  draggable
                   aria-selected={isSelected}
                   onClick={(e) => handleItemClick(e, it)}
                   onDoubleClick={() => {
                     if (it.folder) openFolder(it.id)
                     else router.push(`/viewer?fileId=${encodeURIComponent(it.id)}`)
+                  }}
+                  onContextMenu={(e) => {
+                    if (e.shiftKey || isEditableTarget(e.target)) return
+                    e.preventDefault()
+                    e.stopPropagation()
+                    const point = computeMenuPoint(e.clientX, e.clientY)
+                    if (!isSelected) {
+                      setSelected([it.id])
+                      setAnchorId(it.id)
+                    }
+                    setMenu({ x: point.x, y: point.y, kind: "item" })
+                  }}
+                  onDragStart={(e) => {
+                    try {
+                      e.dataTransfer.setData("text/plain", it.id)
+                      e.dataTransfer.effectAllowed = "move"
+                    } catch {
+                      // ignore
+                    }
+                    setTimeout(() => {
+                      setDragId(it.id)
+                      setMenu(null)
+                    }, 0)
+                  }}
+                  onDragEnd={() => {
+                    setDragId(null)
+                    setOverId(null)
+                  }}
+                  onDragOver={(e) => {
+                    if (
+                      it.folder &&
+                      dragId &&
+                      dragId !== it.id &&
+                      !selected.includes(it.id) &&
+                      !descendantFolderIds.has(it.id)
+                    ) {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      if (overId !== it.id) setOverId(it.id)
+                    }
+                  }}
+                  onDragLeave={(e) => {
+                    if (
+                      overId === it.id &&
+                      !e.currentTarget.contains(
+                        e.relatedTarget as Node | null
+                      )
+                    ) {
+                      setOverId(null)
+                    }
+                  }}
+                  onDrop={(e) => {
+                    if (it.folder && dragId) {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      const sourceIds = selected.includes(dragId)
+                        ? selected
+                        : [dragId]
+                      void moveItemsTo(sourceIds, it.id)
+                    }
                   }}
                 >
                   <FileTile ext={it.ext} tone={it.tone} size={64} />
@@ -1260,7 +1472,7 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
                   variant="primary"
                   size="sm"
                   icon="upload"
-                  href="/drive/upload"
+                  href={uploadHref}
                 />
               </div>
             ) : null}
@@ -1288,6 +1500,15 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
                 size="sm"
                 icon="share"
                 onClick={openShareModal}
+              />
+            ) : null}
+            {selectedItems.length === 1 && singleSelected ? (
+              <Button
+                label="Rename"
+                variant="secondary"
+                size="sm"
+                icon="edit"
+                onClick={() => openRenameModal(singleSelected)}
               />
             ) : null}
             <Button
@@ -1431,6 +1652,74 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
                   variant="primary"
                   size="md"
                   icon="plus"
+                  disabled={busy}
+                />
+              </div>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {renameTarget ? (
+        <div className="scrim" onClick={closeAllOverlays}>
+          <form
+            className="glass modal col"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rename-title"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => void handleRename(e)}
+            style={{
+              width: 420,
+              maxWidth: "100%",
+              borderRadius: 24,
+              padding: 24,
+              gap: 18,
+              background: "rgba(255,255,255,0.82)",
+            }}
+          >
+            <div className="row between">
+              <div className="col" style={{ gap: 2, minWidth: 0 }}>
+                <h2 id="rename-title" className="h2 ell">
+                  Rename {renameTarget.folder ? "folder" : "file"}
+                </h2>
+                <span className="sm muted ell">{renameTarget.name}</span>
+              </div>
+              <Button
+                label="Close"
+                variant="ghost"
+                size="md"
+                icon="x"
+                iconOnly
+                onClick={closeAllOverlays}
+              />
+            </div>
+
+            <Field
+              id={renameInputId}
+              label="New name"
+              placeholder={renameTarget.name}
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+            />
+
+            <div className="row between">
+              <span className="xs muted">
+                Press <span className="kbd">esc</span> to cancel
+              </span>
+              <div className="row" style={{ gap: 8 }}>
+                <Button
+                  label="Cancel"
+                  variant="ghost"
+                  size="md"
+                  onClick={closeAllOverlays}
+                />
+                <Button
+                  type="submit"
+                  label={busy ? "Saving…" : "Save"}
+                  variant="primary"
+                  size="md"
+                  icon="check"
                   disabled={busy}
                 />
               </div>

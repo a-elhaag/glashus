@@ -298,6 +298,23 @@ export default function DriveHomePage() {
                 <div className="col center muted" style={{ padding: "36px 20px" }}>
                   <span className="sm">Loading your files…</span>
                 </div>
+              ) : filesQuery.isError ? (
+                <div
+                  role="alert"
+                  className="col center"
+                  style={{ padding: "36px 20px", gap: 10 }}
+                >
+                  <span className="sm">
+                    {filesQuery.error instanceof Error
+                      ? filesQuery.error.message
+                      : "Could not load your files."}
+                  </span>
+                  <Button
+                    label="Retry"
+                    size="sm"
+                    onClick={() => void filesQuery.refetch()}
+                  />
+                </div>
               ) : filteredFiles.length > 0 ? (
                 filteredFiles.map((f) => {
                   const vis = exposureToUi(f.exposure)

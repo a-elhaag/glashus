@@ -2,8 +2,19 @@ import { pathToFileURL } from "node:url"
 import { Storage } from "@google-cloud/storage"
 import { getApps, initializeApp } from "firebase-admin/app"
 import { getFirestore } from "firebase-admin/firestore"
+import { runChunkGcJob } from "./chunk-gc.js"
 import { runTrashPurgeJob, type PurgeFirestore } from "./trash-purge.js"
 import { runVersionCleanupJob, type CleanupFirestore } from "./version-cleanup.js"
+
+export {
+  collectUserChunks,
+  isZeroRefChunk,
+  runChunkGcJob,
+  type CollectUserChunksParams,
+  type CollectUserChunksResult,
+  type RunChunkGcJobParams,
+  type RunChunkGcJobResult,
+} from "./chunk-gc.js"
 
 export {
   findExpiredTrashFiles,
@@ -74,8 +85,17 @@ async function main(): Promise<void> {
     quarantineBucket: storage.bucket(quarantineBucket),
   })
   console.log(JSON.stringify({ job: "trash-purge", ...purge }))
+
+  const chunkGc = await runChunkGcJob({
+    db: db as unknown as CleanupFirestore,
+    bucket,
+  })
+  console.log(JSON.stringify({ job: "chunk-gc", ...chunkGc }))
+
   // Report the run as failed so that it is noticed; the next run retries.
-  if (purge.filesFailed > 0) process.exitCode = 1
+  if (purge.filesFailed > 0 || chunkGc.chunksFailed > 0) {
+    process.exitCode = 1
+  }
 }
 
 const isMain =

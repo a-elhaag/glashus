@@ -30,7 +30,7 @@ Anas owns infra and every deploy. Everyone else gets APIs, a dev environment and
 3. Every PR links an issue (`Closes #12`) and gets one reviewer. Auth, crypto, quotas and sharing need Anas.
 4. API changes start with a schema PR labelled `api-contract`; the SDK regenerates and the web build catches breakage.
 5. Build UI against mock data first, so nobody waits on an API.
-6. Friday: merge everything and run the smoke tests on dev (EICAR, PII file, expired link, download cap).
+6. Friday: merge everything and run the smoke tests on dev (see [friday-smoke-tests.md](friday-smoke-tests.md): EICAR, PII file, expired link, wrong PIN, download cap, revoked link).
 
 ## GitHub Project fields
 

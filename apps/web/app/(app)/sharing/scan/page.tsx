@@ -272,6 +272,7 @@ function ScanReportInner() {
                     <button
                       key={f.id}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => setSelectedId(f.id)}
                       className="row"
                       style={{
@@ -573,7 +574,7 @@ function ScanReportInner() {
         )}
 
         {toast ? (
-          <div className="toast">
+          <div role="status" aria-live="polite" className="toast">
             <Icon glyph="check" size={14} /> {toast}
           </div>
         ) : null}

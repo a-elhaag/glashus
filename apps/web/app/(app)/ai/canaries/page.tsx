@@ -187,6 +187,7 @@ export default function CanariesPage() {
             <input
               ref={nameInputRef}
               className="input grow"
+              aria-label="Bait filename"
               style={{ minWidth: 220 }}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
@@ -361,7 +362,7 @@ export default function CanariesPage() {
         </div>
 
         {toast ? (
-          <div className="toast">
+          <div role="status" aria-live="polite" className="toast">
             <Icon glyph="check" size={14} /> {toast}
           </div>
         ) : null}
