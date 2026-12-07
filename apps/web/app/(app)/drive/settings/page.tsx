@@ -112,7 +112,7 @@ export default function SettingsPage() {
   const patchSettings = async (
     body: components["schemas"]["UpdateMeRequest"],
     successMsg: string
-  ) => {
+  ): Promise<boolean> => {
     setSaving(true)
     try {
       unwrapApi(
@@ -122,8 +122,10 @@ export default function SettingsPage() {
       )
       invalidateDrive()
       showToast(successMsg)
+      return true
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to save settings")
+      return false
     } finally {
       setSaving(false)
     }
@@ -284,6 +286,25 @@ export default function SettingsPage() {
             className="col"
             style={{ flex: "1 1 560px", minWidth: 0, gap: 16 }}
           >
+            {meQuery.isError ? (
+              <div
+                role="alert"
+                className="glass card row between wrap"
+                style={{ gap: 12 }}
+              >
+                <span className="sm">
+                  {meQuery.error instanceof Error
+                    ? meQuery.error.message
+                    : "Could not load your settings."}
+                </span>
+                <Button
+                  label="Retry"
+                  size="sm"
+                  onClick={() => void meQuery.refetch()}
+                />
+              </div>
+            ) : null}
+
             {showAiConsent ? (
               <section
                 id="ai-consent"
@@ -358,9 +379,11 @@ export default function SettingsPage() {
                   onChange={(next) => {
                     setMassAlerts(next)
                     void patchSettings(
-                      { massAlerts: next } as never,
+                      { massAlerts: next },
                       `Mass-change alerts turned ${next ? "on" : "off"}`
-                    )
+                    ).then((ok) => {
+                      if (!ok) setMassAlerts(!next)
+                    })
                   }}
                 />
                 <Switch
@@ -370,9 +393,11 @@ export default function SettingsPage() {
                   onChange={(next) => {
                     setCanaryAlerts(next)
                     void patchSettings(
-                      { canaryAlerts: next } as never,
+                      { canaryAlerts: next },
                       `Canary alerts turned ${next ? "on" : "off"}`
-                    )
+                    ).then((ok) => {
+                      if (!ok) setCanaryAlerts(!next)
+                    })
                   }}
                 />
                 <Switch
@@ -382,9 +407,11 @@ export default function SettingsPage() {
                   onChange={(next) => {
                     setWeeklySummary(next)
                     void patchSettings(
-                      { weeklySummary: next } as never,
+                      { weeklySummary: next },
                       `Weekly summary turned ${next ? "on" : "off"}`
-                    )
+                    ).then((ok) => {
+                      if (!ok) setWeeklySummary(!next)
+                    })
                   }}
                 />
               </section>
@@ -450,7 +477,7 @@ export default function SettingsPage() {
                       {
                         name: displayName.trim() || "Glashus User",
                         alertEmail: alertEmail.trim(),
-                      } as never,
+                      },
                       "Account details saved"
                     )
                   }}
@@ -508,9 +535,11 @@ export default function SettingsPage() {
                   onChange={(next) => {
                     setRequirePinOnPublic(next)
                     void patchSettings(
-                      { requirePinOnPublic: next } as never,
+                      { requirePinOnPublic: next },
                       `Default public PIN turned ${next ? "on" : "off"}`
-                    )
+                    ).then((ok) => {
+                      if (!ok) setRequirePinOnPublic(!next)
+                    })
                   }}
                 />
                 <form
@@ -520,13 +549,15 @@ export default function SettingsPage() {
                     e.preventDefault()
                     const parsed = Number.parseInt(defaultExpiryDays, 10)
                     const safeDays =
-                      Number.isFinite(parsed) && parsed > 0 ? parsed : 7
+                      Number.isFinite(parsed) && parsed > 0
+                        ? Math.min(365, Math.max(1, parsed))
+                        : 7
                     setDefaultExpiryDays(String(safeDays))
                     void patchSettings(
                       {
                         defaultExpiryDays: safeDays,
                         vaultHint: vaultHint.trim(),
-                      } as never,
+                      },
                       `Security defaults saved (${safeDays} days)`
                     )
                   }}

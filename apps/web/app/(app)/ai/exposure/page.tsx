@@ -388,7 +388,7 @@ export default function ExposureMapPage() {
         )}
 
         {toast ? (
-          <div className="toast">
+          <div role="status" aria-live="polite" className="toast">
             <Icon glyph="check" size={14} /> {toast}
           </div>
         ) : null}

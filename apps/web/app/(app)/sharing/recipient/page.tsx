@@ -198,6 +198,7 @@ function RecipientInner() {
             </p>
             <input
               className="input"
+              aria-label="Share ID"
               value={manualId}
               onChange={(e) => setManualId(e.target.value)}
               placeholder="Share ID (e.g. shr_...)"

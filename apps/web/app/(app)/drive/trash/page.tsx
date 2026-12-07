@@ -152,6 +152,23 @@ export default function TrashPage() {
               <div className="col center muted" style={{ padding: "36px 20px" }}>
                 <span className="sm">Loading trash…</span>
               </div>
+            ) : filesQuery.isError ? (
+              <div
+                role="alert"
+                className="col center"
+                style={{ padding: "36px 20px", gap: 10 }}
+              >
+                <span className="sm">
+                  {filesQuery.error instanceof Error
+                    ? filesQuery.error.message
+                    : "Could not load trash."}
+                </span>
+                <Button
+                  label="Retry"
+                  size="sm"
+                  onClick={() => void filesQuery.refetch()}
+                />
+              </div>
             ) : filteredItems.length > 0 ? (
               filteredItems.map((item) => {
                 const daysLeft =
@@ -194,7 +211,7 @@ export default function TrashPage() {
                       variant="secondary"
                       size="sm"
                       icon="undo"
-                      disabled={busyId === item.id}
+                      disabled={busyId !== null}
                       onClick={() => void restoreItem(item.id, item.name)}
                     />
                     <Button
@@ -202,7 +219,7 @@ export default function TrashPage() {
                       variant="danger"
                       size="sm"
                       icon="trash"
-                      disabled={busyId === item.id}
+                      disabled={busyId !== null}
                       onClick={() =>
                         setConfirming({
                           kind: "file",

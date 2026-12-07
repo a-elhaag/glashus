@@ -27,24 +27,31 @@ export interface ScanReport {
   /** 0 clean, 1 blocked, 2 could not scan. */
   exitCode: 0 | 1 | 2
   message: string
+  /** Set when exitCode is 1. */
+  signature?: string
+  /** Set when sensitive data inspection ran and saved findings. */
+  findingCount?: number
 }
 
 async function findSensitiveData(
   path: string,
   { uid, fileId }: Target,
   services: ScanServices
-): Promise<string> {
+): Promise<{ outcome: string; findingCount?: number }> {
   // Stored findings are left alone when the file cannot be inspected.
   if ((await stat(path)).size > MAX_INSPECTED_BYTES) {
-    return "sensitive data NOT checked: file too large"
+    return { outcome: "sensitive data NOT checked: file too large" }
   }
   const text = decodeText(await readFile(path))
   if (text === null) {
-    return "sensitive data NOT checked: not a text file"
+    return { outcome: "sensitive data NOT checked: not a text file" }
   }
   const findings = await services.scanText(text)
   await saveFindings(services.store(), uid, fileId, findings)
-  return `${findings.length} sensitive finding(s) saved`
+  return {
+    outcome: `${findings.length} sensitive finding(s) saved`,
+    findingCount: findings.length,
+  }
 }
 
 export async function runScan(
@@ -58,12 +65,21 @@ export async function runScan(
       return {
         exitCode: 1,
         message: `blocked  ${path}  (${verdict.signature})`,
+        signature: verdict.signature,
       }
     }
     if (!target) return { exitCode: 0, message: `clean    ${path}` }
 
-    const outcome = await findSensitiveData(path, target, services)
-    return { exitCode: 0, message: `clean    ${path}  (${outcome})` }
+    const { outcome, findingCount } = await findSensitiveData(
+      path,
+      target,
+      services
+    )
+    return {
+      exitCode: 0,
+      message: `clean    ${path}  (${outcome})`,
+      ...(findingCount !== undefined && { findingCount }),
+    }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     return { exitCode: 2, message: `error    ${path}  ${reason}` }

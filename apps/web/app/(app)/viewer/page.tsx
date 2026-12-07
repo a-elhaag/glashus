@@ -1060,6 +1060,7 @@ function ViewerInner() {
                           <input
                             ref={versionInputRef}
                             type="file"
+                            aria-label="Upload new version"
                             style={{ display: "none" }}
                             onChange={(e) => void handleUploadVersion(e)}
                           />
@@ -1270,6 +1271,7 @@ function ViewerInner() {
                     <form onSubmit={handleAsk} className="row" style={{ gap: 8 }}>
                       <input
                         className="input grow"
+                        aria-label="Ask about files in this folder"
                         value={askInput}
                         onChange={(e) => setAskInput(e.target.value)}
                         placeholder="Ask about files in this folder…"
@@ -1292,7 +1294,7 @@ function ViewerInner() {
         )}
 
         {toast ? (
-          <div className="toast">
+          <div role="status" aria-live="polite" className="toast">
             <Icon glyph="check" size={14} /> {toast}
           </div>
         ) : null}

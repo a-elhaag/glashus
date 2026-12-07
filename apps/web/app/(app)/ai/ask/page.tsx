@@ -147,6 +147,7 @@ function AskInner() {
             <span className="xs muted">FOLDER CONSENT SCOPE</span>
             <button
               type="button"
+              aria-pressed={folderId === ""}
               onClick={() => setFolderId("")}
               className="row between"
               style={{
@@ -169,6 +170,7 @@ function AskInner() {
                 <button
                   key={fld.id}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => setFolderId(fld.id)}
                   className="row between"
                   style={{
@@ -309,6 +311,11 @@ function AskInner() {
             >
               <input
                 className="input grow"
+                aria-label={
+                  folderId
+                    ? "Ask about files in selected folder"
+                    : "Ask across consented folders"
+                }
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder={

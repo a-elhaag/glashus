@@ -18,7 +18,8 @@ export function AppSidebar({ active }: { active: string }) {
   const storagePercent =
     quotaBytes > 0 ? Math.min(100, Math.round((bytesUsed / quotaBytes) * 100)) : 0
   const storageText = `${formatBytes(bytesUsed)} of ${formatBytes(quotaBytes)}`
-  const sharedCount = sharesQuery.data?.length ?? 0
+  const sharedCount =
+    sharesQuery.data?.filter((s) => !s.revokedAt).length ?? 0
 
   return (
     <Sidebar

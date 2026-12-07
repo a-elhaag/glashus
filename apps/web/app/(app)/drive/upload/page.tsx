@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useSearchParams } from "next/navigation"
 import {
   Button,
   Chip,
@@ -28,13 +29,25 @@ type UploadItem = {
 }
 
 export default function UploadPage() {
+  return (
+    <React.Suspense fallback={<div role="status">Loading upload…</div>}>
+      <UploadInner />
+    </React.Suspense>
+  )
+}
+
+function UploadInner() {
+  const initialFolderId = useSearchParams().get("folderId") ?? ""
   const foldersQuery = useFolders()
   const invalidateDrive = useInvalidateDrive()
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
   const toastTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const [folderId, setFolderId] = React.useState<string>("")
+  const [folderId, setFolderId] = React.useState<string>(initialFolderId)
+  const returnHref = initialFolderId
+    ? `/drive/folders?folderId=${encodeURIComponent(initialFolderId)}`
+    : "/drive"
   const [items, setItems] = React.useState<UploadItem[]>([])
   const [dragActive, setDragActive] = React.useState(false)
   const [toastMsg, setToastMsg] = React.useState<string | null>(null)
@@ -187,7 +200,7 @@ export default function UploadPage() {
             variant="ghost"
             size="md"
             icon="x"
-            href="/drive"
+            href={returnHref}
             iconOnly
           />
         </div>
@@ -394,7 +407,7 @@ export default function UploadPage() {
             variant="primary"
             size="md"
             icon="check"
-            href="/drive"
+            href={returnHref}
           />
         </div>
 

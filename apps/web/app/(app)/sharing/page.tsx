@@ -375,7 +375,11 @@ export default function SharingPage() {
           </div>
         </section>
 
-        {toast ? <div className="toast">{toast}</div> : null}
+        {toast ? (
+          <div role="status" aria-live="polite" className="toast">
+            {toast}
+          </div>
+        ) : null}
       </main>
     </div>
   )

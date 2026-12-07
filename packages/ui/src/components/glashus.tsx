@@ -107,7 +107,12 @@ export interface GlashusButtonProps {
   type?: "button" | "submit" | "reset"
   disabled?: boolean
   style?: React.CSSProperties
+  title?: string
   "aria-label"?: string
+  "aria-expanded"?: boolean
+  "aria-haspopup"?: React.AriaAttributes["aria-haspopup"]
+  "aria-controls"?: string
+  "aria-pressed"?: boolean
 }
 
 export function GlashusButton({
@@ -123,7 +128,12 @@ export function GlashusButton({
   type = "button",
   disabled,
   style,
+  title,
   "aria-label": ariaLabel,
+  "aria-expanded": ariaExpanded,
+  "aria-haspopup": ariaHaspopup,
+  "aria-controls": ariaControls,
+  "aria-pressed": ariaPressed,
 }: GlashusButtonProps) {
   const only = iconOnly === true || iconOnly === "true"
   const iconSize = size === "lg" ? 18 : size === "sm" ? 14 : 16
@@ -150,6 +160,8 @@ export function GlashusButton({
         href={resolveBoardHref(href)}
         className={cls}
         aria-label={ariaLabel ?? (only ? label : undefined)}
+        aria-disabled={disabled || undefined}
+        title={title}
         onClick={onClick}
         style={style}
       >
@@ -163,6 +175,11 @@ export function GlashusButton({
       type={type}
       className={cls}
       aria-label={ariaLabel ?? (only ? label : undefined)}
+      aria-expanded={ariaExpanded}
+      aria-haspopup={ariaHaspopup}
+      aria-controls={ariaControls}
+      aria-pressed={ariaPressed}
+      title={title}
       onClick={onClick}
       disabled={disabled}
       style={style}
@@ -252,12 +269,44 @@ export function Seg({
   )
   const isControlled = value !== undefined && onChange !== undefined
   const current = isControlled ? value : internal
+  const groupRef = React.useRef<HTMLDivElement>(null)
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (
+      e.key !== "ArrowLeft" &&
+      e.key !== "ArrowRight" &&
+      e.key !== "Home" &&
+      e.key !== "End"
+    ) {
+      return
+    }
+    const buttons = Array.from(
+      groupRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []
+    )
+    if (buttons.length === 0) return
+    const currentIndex = buttons.indexOf(
+      document.activeElement as HTMLButtonElement
+    )
+    if (currentIndex === -1) return
+    e.preventDefault()
+    const nextIndex =
+      e.key === "Home"
+        ? 0
+        : e.key === "End"
+          ? buttons.length - 1
+          : e.key === "ArrowRight"
+            ? (currentIndex + 1) % buttons.length
+            : (currentIndex - 1 + buttons.length) % buttons.length
+    buttons[nextIndex]?.focus()
+  }
 
   return (
     <div
+      ref={groupRef}
       className={["seg", className ?? ""].filter(Boolean).join(" ")}
       role="group"
       aria-label={ariaLabel}
+      onKeyDown={handleKeyDown}
       style={style}
     >
       {opts.map((opt) => {
@@ -605,7 +654,14 @@ export function Sidebar({
             <span>Storage</span>
             <span>{storageText}</span>
           </div>
-          <div className="bar">
+          <div
+            className="bar"
+            role="progressbar"
+            aria-label="Storage used"
+            aria-valuenow={Math.round(Math.min(100, Math.max(0, storagePercent)))}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
             <i style={{ width: `${Math.min(100, Math.max(0, storagePercent))}%` }} />
           </div>
         </div>
@@ -660,7 +716,7 @@ export function PageHead({
       <div className="row">
         <label
           htmlFor={searchId}
-          className="glass row"
+          className="glass row searchbox"
           style={{
             width: 300,
             maxWidth: "100%",

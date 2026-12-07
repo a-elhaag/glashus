@@ -1,5 +1,5 @@
 #!/bin/sh
-# Commands: selftest (default), scan <file> [<uid> <fileId>], update-mirror.
+# Commands: selftest (default), serve, scan <file> [<uid> <fileId>], update-mirror.
 # Setup failures exit with 2, because 1 means "blocked".
 set -eu
 
@@ -57,6 +57,11 @@ case "$command" in
     load_signatures
     start_clamd
     exec node "$APP/dist/selftest.js"
+    ;;
+  serve)
+    load_signatures
+    start_clamd
+    exec node "$APP/dist/server.js"
     ;;
   scan)
     [ "$#" -eq 1 ] || [ "$#" -eq 3 ] || fail "usage: scan <file> [<uid> <fileId>]"
