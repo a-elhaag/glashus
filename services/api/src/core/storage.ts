@@ -3,6 +3,41 @@ import { Storage } from "@google-cloud/storage"
 import { GoogleAuth, Impersonated } from "google-auth-library"
 import { SIGNED_URL_TTL_SECONDS } from "@workspace/schema"
 import { getEnv } from "./env.js"
+import { getAdminDb } from "./firebase.js"
+import { createGoogleKmsClient, unwrapDataKey, decryptBytes, sha256Hex } from "@workspace/crypto"
+import { createTemporaryDelivery } from "./temporary-delivery.js"
+
+async function encryptedManifest(uid: string, fileId: string) {
+  const db = getAdminDb()
+  const ref = db.doc(`users/${uid}/files/${fileId}`)
+  const file = (await ref.get()).data()
+  if (!file?.encrypted) return null
+  if (file.scanStatus !== "clean" || file.trashedAt) throw new Error("File is not available")
+  const version = Number(file.currentVersion)
+  const data = (await db.doc(`files/${fileId}/versions/${version}`).get()).data()
+  if (!data?.encrypted || data.author !== uid || !Array.isArray(data.chunkHashes) || data.chunkHashes.some((id: unknown) => typeof id !== "string" || !/^enc-[a-f0-9]{64}-\d+-[a-f0-9]{64}$/.test(id))) throw new Error("Invalid encrypted manifest")
+  const wrapped = (await db.doc(`users/${uid}`).get()).data()?.wrappedDataKey
+  if (typeof wrapped !== "string") throw new Error("Missing encryption key")
+  return { ids: data.chunkHashes as string[], version, wrapped, size: Number(data.size), mime: String(file.mime ?? "application/octet-stream"), ref }
+}
+
+async function* decryptedChunks(uid: string, manifest: NonNullable<Awaited<ReturnType<typeof encryptedManifest>>>) {
+  const env = getEnv()
+  const storage = await getStorage()
+  const key = await unwrapDataKey(createGoogleKmsClient(), env.KMS_KEY_NAME, manifest.wrapped)
+  let total = 0
+  try {
+    for (const id of manifest.ids) {
+      const [encrypted] = await storage.bucket(env.GCS_CLEAN_BUCKET).file(getChunkPath(uid, id)).download()
+      const bytes = decryptBytes(key, JSON.parse(encrypted.toString("utf8")), Buffer.from(`${uid}/${id}`))
+      if (sha256Hex(bytes) !== id.slice(-64)) throw new Error("Encrypted content integrity check failed")
+      total += bytes.length
+      if (total > manifest.size) throw new Error("Encrypted manifest size mismatch")
+      yield bytes
+    }
+    if (total !== manifest.size) throw new Error("Encrypted manifest size mismatch")
+  } finally { key.fill(0) }
+}
 
 let cachedStoragePromise: Promise<Storage> | null = null
 
@@ -46,8 +81,8 @@ export function getQuarantinePath(uid: string, fileId: string): string {
   return `users/${uid}/quarantine/${fileId}`
 }
 
-export function getVersionQuarantinePath(uid: string, fileId: string): string {
-  return `users/${uid}/quarantine/${fileId}-next`
+export function getVersionQuarantinePath(uid: string, fileId: string, uploadId?: string): string {
+  return `users/${uid}/quarantine/${fileId}-next${uploadId ? `-${uploadId}` : ""}`
 }
 
 export function getCleanPath(uid: string, fileId: string): string {
@@ -108,6 +143,19 @@ export async function createDownloadSignedUrl(
 ): Promise<string> {
   const env = getEnv()
   const storage = await getStorage()
+  const source = /^users\/([^/]+)\/files\/([^/]+)$/.exec(objectPath)
+  if (source) {
+    const uid = source[1]!, fileId = source[2]!
+    const manifest = await encryptedManifest(uid, fileId)
+    if (manifest) {
+      const bucket = process.env.GCS_DELIVERY_BUCKET
+      if (!bucket || bucket === env.GCS_CLEAN_BUCKET || bucket === env.GCS_QUARANTINE_BUCKET) throw new Error("Encrypted delivery bucket is not configured")
+      return createTemporaryDelivery(storage.bucket(bucket), decryptedChunks(uid, manifest), filename, manifest.mime, inline, async () => {
+        const current = (await manifest.ref.get()).data()
+        if (!current || current.currentVersion !== manifest.version || current.scanStatus !== "clean" || current.trashedAt) throw new Error("File changed during delivery")
+      })
+    }
+  }
   const safeName = filename.replace(/["\r\n]/g, "_")
   const disposition = inline
     ? `inline; filename="${safeName}"`
@@ -234,6 +282,17 @@ export async function readCleanSample(
   fileId: string,
   maxBytes = 512 * 1024
 ): Promise<{ sample: Buffer; contentType: string }> {
+  const manifest = await encryptedManifest(uid, fileId)
+  if (manifest) {
+    const samples: Buffer[] = []
+    let remaining = maxBytes
+    for await (const bytes of decryptedChunks(uid, manifest)) {
+      samples.push(bytes.subarray(0, remaining))
+      remaining -= Math.min(remaining, bytes.length)
+      if (remaining <= 0) break
+    }
+    return { sample: Buffer.concat(samples), contentType: manifest.mime }
+  }
   const env = getEnv()
   const storage = await getStorage()
   const file = storage
@@ -288,6 +347,12 @@ export async function readCleanFile(
   uid: string,
   fileId: string
 ): Promise<Buffer> {
+  const manifest = await encryptedManifest(uid, fileId)
+  if (manifest) {
+    const chunks: Buffer[] = []
+    for await (const chunk of decryptedChunks(uid, manifest)) chunks.push(chunk)
+    return Buffer.concat(chunks)
+  }
   const storage = await getStorage()
   const [content] = await storage
     .bucket(getEnv().GCS_CLEAN_BUCKET)

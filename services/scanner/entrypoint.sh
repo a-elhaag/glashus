@@ -64,6 +64,11 @@ case "$command" in
     start_clamd
     exec node "$APP/dist/cli.js" "$@"
     ;;
+  serve)
+    load_signatures
+    start_clamd
+    exec node "$APP/dist/server.js"
+    ;;
   update-mirror)
     [ -n "${CLAMAV_DB_BUCKET:-}" ] || fail "CLAMAV_DB_BUCKET is required"
     mirror seed
