@@ -40,7 +40,7 @@ export function NotFoundScreen() {
             label="Get started"
             variant="dark"
             size="md"
-            href="Onboarding.dc.html"
+            href="/auth?signup"
           />
         </nav>
       </header>

@@ -13,7 +13,8 @@ import {
 } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
 import { glashusApi } from "@/lib/api"
-import { extractExt, formatBytes } from "@/lib/format"
+import { rememberPin } from "@/lib/pins"
+import { canRedact, extractExt, formatBytes } from "@/lib/format"
 import {
   type FindingData,
   unwrapApi,
@@ -53,7 +54,9 @@ function ShareBuilderInner() {
     [files]
   )
 
-  const [selectedId, setSelectedId] = React.useState<string>(initialFileId ?? "")
+  const [selectedId, setSelectedId] = React.useState<string>(
+    initialFileId ?? ""
+  )
   React.useEffect(() => {
     if (initialFileId) {
       setSelectedId(initialFileId)
@@ -102,6 +105,31 @@ function ShareBuilderInner() {
     [findings]
   )
 
+  // The API stores "safe" per finding, so this marks each one.
+  const [marking, setMarking] = React.useState(false)
+  const markSafe = async () => {
+    if (!selectedId) return
+    setMarking(true)
+    try {
+      for (const finding of activeFindings) {
+        unwrapApi(
+          await glashusApi.PATCH("/v1/files/{id}/findings/{findingId}", {
+            params: { path: { id: selectedId, findingId: finding.id } },
+            body: { safe: true },
+          })
+        )
+        setFindings((list) =>
+          list.map((f) => (f.id === finding.id ? { ...f, safe: true } : f))
+        )
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not mark safe.")
+    } finally {
+      invalidate()
+      setMarking(false)
+    }
+  }
+
   const [redacted, setRedacted] = React.useState(true)
   const [audienceLabel, setAudienceLabel] = React.useState<
     "Anyone with link" | "Specific person"
@@ -120,11 +148,26 @@ function ShareBuilderInner() {
     }
   }, [me])
 
+  const redactable = selectedFile
+    ? canRedact(selectedFile.name, selectedFile.mime)
+    : false
+  // The scanner reads text files up to 10 MB. Never call another file clear.
+  const unchecked = Boolean(
+    selectedFile &&
+    findings.length === 0 &&
+    (!redactable || selectedFile.size > 10 * 1024 * 1024)
+  )
+
+  // There is only a choice to make when something can be hidden, or when the
+  // original may not be sent.
+  const chooseCopy = Boolean(
+    selectedFile &&
+    (selectedFile.originalBlocked ||
+      (redactable && selectedFile.findingCount > 0))
+  )
   React.useEffect(() => {
-    if (selectedFile?.originalBlocked) {
-      setRedacted(true)
-    }
-  }, [selectedFile])
+    setRedacted(chooseCopy)
+  }, [selectedFile?.id, chooseCopy])
 
   const [creating, setCreating] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
@@ -178,6 +221,7 @@ function ShareBuilderInner() {
           },
         })
       )
+      rememberPin(res.share.id, res.pin)
       setCreated({
         shareId: res.share.id,
         sharePath: res.sharePath,
@@ -222,11 +266,11 @@ function ShareBuilderInner() {
         />
 
         {filesLoading ? (
-          <div className="glass card" style={{ padding: 24 }}>
+          <div className="card glass" style={{ padding: 24 }}>
             <span className="sm muted">Loading files…</span>
           </div>
         ) : cleanFiles.length === 0 ? (
-          <div className="glass card col" style={{ padding: 28, gap: 10 }}>
+          <div className="card col glass" style={{ padding: 28, gap: 10 }}>
             <span className="h2">No clean files ready to share</span>
             <p className="p muted" style={{ margin: 0 }}>
               Upload a clean file first before creating an external share link.
@@ -251,7 +295,7 @@ function ShareBuilderInner() {
             }}
           >
             <div className="col" style={{ gap: 16 }}>
-              <section className="glass card col" style={{ gap: 12 }}>
+              <section className="card col glass" style={{ gap: 12 }}>
                 <span className="xs muted">1. FILE TO SHARE</span>
                 <select
                   className="input"
@@ -271,7 +315,7 @@ function ShareBuilderInner() {
 
                 {selectedFile ? (
                   <div
-                    className="glass-soft row"
+                    className="row glass-soft"
                     style={{ padding: 12, borderRadius: 16, gap: 12 }}
                   >
                     <FileTile
@@ -289,17 +333,11 @@ function ShareBuilderInner() {
                           : "Original allowed"}
                       </span>
                     </div>
-                    <Button
-                      label="Scan report"
-                      size="sm"
-                      variant="ghost"
-                      href={`/sharing/scan?fileId=${encodeURIComponent(selectedFile.id)}`}
-                    />
                   </div>
                 ) : null}
 
                 <div
-                  className="glass-soft col"
+                  className="col glass-soft"
                   style={{
                     padding: 14,
                     borderRadius: 16,
@@ -316,13 +354,27 @@ function ShareBuilderInner() {
                         ? "Checking sensitive findings…"
                         : activeFindings.length > 0
                           ? `${activeFindings.length} sensitive finding${activeFindings.length === 1 ? "" : "s"} detected`
-                          : "No sensitive findings detected"}
+                          : unchecked
+                            ? "Not checked for sensitive data (text files up to 10 MB only)"
+                            : "No sensitive findings detected"}
                     </span>
                     <Chip
                       label={
-                        activeFindings.length > 0 ? "Redact suggested" : "Clear"
+                        activeFindings.length === 0
+                          ? unchecked
+                            ? "Not checked"
+                            : "Clear"
+                          : redactable
+                            ? "Redact suggested"
+                            : "Check before sharing"
                       }
-                      tone={activeFindings.length > 0 ? "accent" : "clear"}
+                      tone={
+                        activeFindings.length > 0
+                          ? "accent"
+                          : unchecked
+                            ? "neutral"
+                            : "clear"
+                      }
                     />
                   </div>
                   {activeFindings.length > 0 ? (
@@ -340,87 +392,104 @@ function ShareBuilderInner() {
                           </span>
                         </div>
                       ))}
+                      <div>
+                        <Button
+                          label={marking ? "Marking…" : "Mark safe"}
+                          size="sm"
+                          icon="check"
+                          disabled={marking}
+                          onClick={() => void markSafe()}
+                        />
+                      </div>
                     </div>
                   ) : null}
                 </div>
               </section>
 
-              <section className="glass card col" style={{ gap: 12 }}>
-                <span className="xs muted">2. COPY SENT TO RECIPIENT</span>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                    gap: 10,
-                  }}
-                >
-                  <button
-                    type="button"
-                    aria-pressed={redacted}
-                    onClick={() => setRedacted(true)}
-                    className="glass-soft col"
+              {chooseCopy ? (
+                <section className="card col glass" style={{ gap: 12 }}>
+                  <span className="xs muted">2. COPY SENT TO RECIPIENT</span>
+                  <div
                     style={{
-                      padding: 14,
-                      borderRadius: 16,
-                      gap: 6,
-                      textAlign: "left",
-                      cursor: "pointer",
-                      border: redacted
-                        ? "1.5px solid var(--accent)"
-                        : "1px solid var(--line)",
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fit, minmax(180px, 1fr))",
+                      gap: 10,
                     }}
                   >
-                    <div className="row between" style={{ width: "100%" }}>
-                      <span className="sm m">Redacted copy</span>
-                      <Chip label="Safe" tone="clear" />
-                    </div>
-                    <span className="xs muted">
-                      Masks sensitive tokens before download. Original never
-                      leaves your vault.
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      aria-pressed={redacted}
+                      disabled={!redactable}
+                      onClick={() => setRedacted(true)}
+                      className="col glass-soft"
+                      style={{
+                        padding: 14,
+                        borderRadius: 16,
+                        gap: 6,
+                        textAlign: "left",
+                        cursor: redactable ? "pointer" : "not-allowed",
+                        opacity: redactable ? 1 : 0.55,
+                        border: redacted
+                          ? "1.5px solid var(--accent)"
+                          : "1px solid var(--line)",
+                      }}
+                    >
+                      <div className="row between" style={{ width: "100%" }}>
+                        <span className="sm m">Redacted copy</span>
+                        <Chip label="Safe" tone="clear" />
+                      </div>
+                      <span className="xs muted">
+                        {redactable
+                          ? "Hides sensitive values. Your file is not changed."
+                          : "Text files only. This file is shared as it is."}
+                      </span>
+                    </button>
 
-                  <button
-                    type="button"
-                    aria-pressed={!redacted}
-                    disabled={Boolean(selectedFile?.originalBlocked)}
-                    onClick={() => setRedacted(false)}
-                    className="glass-soft col"
-                    style={{
-                      padding: 14,
-                      borderRadius: 16,
-                      gap: 6,
-                      textAlign: "left",
-                      cursor: selectedFile?.originalBlocked
-                        ? "not-allowed"
-                        : "pointer",
-                      opacity: selectedFile?.originalBlocked ? 0.55 : 1,
-                      border: !redacted
-                        ? "1.5px solid var(--accent)"
-                        : "1px solid var(--line)",
-                    }}
-                  >
-                    <div className="row between" style={{ width: "100%" }}>
-                      <span className="sm m">Original file</span>
-                      {selectedFile?.originalBlocked ? (
-                        <Chip label="Blocked" tone="accent" />
-                      ) : activeFindings.length > 0 ? (
-                        <Chip label="PII" tone="neutral" />
-                      ) : null}
-                    </div>
-                    <span className="xs muted">
-                      {selectedFile?.originalBlocked
-                        ? "Blocked by your scan policy."
-                        : "Recipient downloads the unmodified version."}
-                    </span>
-                  </button>
-                </div>
-              </section>
+                    <button
+                      type="button"
+                      aria-pressed={!redacted}
+                      disabled={Boolean(selectedFile?.originalBlocked)}
+                      onClick={() => setRedacted(false)}
+                      className="col glass-soft"
+                      style={{
+                        padding: 14,
+                        borderRadius: 16,
+                        gap: 6,
+                        textAlign: "left",
+                        cursor: selectedFile?.originalBlocked
+                          ? "not-allowed"
+                          : "pointer",
+                        opacity: selectedFile?.originalBlocked ? 0.55 : 1,
+                        border: !redacted
+                          ? "1.5px solid var(--accent)"
+                          : "1px solid var(--line)",
+                      }}
+                    >
+                      <div className="row between" style={{ width: "100%" }}>
+                        <span className="sm m">Original file</span>
+                        {selectedFile?.originalBlocked ? (
+                          <Chip label="Blocked" tone="accent" />
+                        ) : activeFindings.length > 0 ? (
+                          <Chip label="PII" tone="neutral" />
+                        ) : null}
+                      </div>
+                      <span className="xs muted">
+                        {selectedFile?.originalBlocked
+                          ? "Blocked by your scan policy."
+                          : "Recipient downloads the unmodified version."}
+                      </span>
+                    </button>
+                  </div>
+                </section>
+              ) : null}
             </div>
 
             <div className="col" style={{ gap: 16 }}>
-              <section className="glass card col" style={{ gap: 14 }}>
-                <span className="xs muted">3. AUDIENCE &amp; LIFETIME</span>
+              <section className="card col glass" style={{ gap: 14 }}>
+                <span className="xs muted">
+                  {chooseCopy ? 3 : 2}. AUDIENCE &amp; LIFETIME
+                </span>
 
                 <div className="col" style={{ gap: 6 }}>
                   <span className="xs muted">Who can open</span>
@@ -500,7 +569,10 @@ function ShareBuilderInner() {
                 </div>
 
                 {error ? (
-                  <p className="sm" style={{ color: "var(--accent)", margin: 0 }}>
+                  <p
+                    className="sm"
+                    style={{ color: "var(--accent)", margin: 0 }}
+                  >
                     {error}
                   </p>
                 ) : null}
@@ -518,7 +590,7 @@ function ShareBuilderInner() {
 
               {created ? (
                 <section
-                  className="glass card col"
+                  className="card col glass"
                   style={{
                     gap: 12,
                     borderColor: "var(--accent)",
@@ -529,7 +601,7 @@ function ShareBuilderInner() {
                     <Chip label="Active" tone="clear" />
                   </div>
                   <div
-                    className="glass-soft row between"
+                    className="row between glass-soft"
                     style={{ padding: "10px 12px", borderRadius: 12, gap: 8 }}
                   >
                     <span
@@ -548,7 +620,7 @@ function ShareBuilderInner() {
 
                   {created.pin ? (
                     <div
-                      className="glass-soft row between"
+                      className="row between glass-soft"
                       style={{ padding: "10px 12px", borderRadius: 12 }}
                     >
                       <div className="col" style={{ gap: 2 }}>
@@ -617,7 +689,7 @@ export default function SharePage() {
         <div className="app" style={{ minHeight: 900 }}>
           <AppSidebar active="shared" />
           <main className="main">
-            <div className="glass card" style={{ padding: 24 }}>
+            <div className="card glass" style={{ padding: 24 }}>
               <span className="sm muted">Loading share builder…</span>
             </div>
           </main>

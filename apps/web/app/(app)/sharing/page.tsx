@@ -11,6 +11,7 @@ import {
 } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
 import { glashusApi } from "@/lib/api"
+import { recallPin } from "@/lib/pins"
 import {
   daysUntil,
   extractExt,
@@ -42,6 +43,8 @@ export default function SharingPage() {
   const [search, setSearch] = React.useState("")
   const [pendingId, setPendingId] = React.useState<string | null>(null)
   const [revokingAll, setRevokingAll] = React.useState(false)
+  // Share id whose PIN is on screen.
+  const [pinShown, setPinShown] = React.useState<string | null>(null)
   const [toast, setToast] = React.useState<string | null>(null)
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -68,9 +71,13 @@ export default function SharingPage() {
   const isIncoming = tab === "Shared with me"
 
   const stats = React.useMemo(() => {
-    const publicCount = activeShares.filter((s) => s.audience === "anyone").length
+    const publicCount = activeShares.filter(
+      (s) => s.audience === "anyone"
+    ).length
     const expiringCount = activeShares.filter(isExpiringSoon).length
-    const neverExpireCount = activeShares.filter((s) => s.expiresAt === null).length
+    const neverExpireCount = activeShares.filter(
+      (s) => s.expiresAt === null
+    ).length
     const downloads = activeShares.reduce((sum, s) => sum + s.downloads, 0)
     return {
       total: activeShares.length,
@@ -164,30 +171,33 @@ export default function SharingPage() {
             gap: 12,
           }}
         >
-          <div className="glass card col" style={{ padding: 18, gap: 4 }}>
+          <div className="card col glass" style={{ padding: 18, gap: 4 }}>
             <span className="xs muted">ACTIVE SHARES</span>
             <span style={{ fontSize: 32, fontWeight: 600 }}>{stats.total}</span>
             <span className="xs muted">
-              {stats.publicCount} public · {stats.total - stats.publicCount} people
+              {stats.publicCount} public · {stats.total - stats.publicCount}{" "}
+              people
             </span>
           </div>
-          <div className="glass card col" style={{ padding: 18, gap: 4 }}>
+          <div className="card col glass" style={{ padding: 18, gap: 4 }}>
             <span className="xs muted">EXPIRING &lt;48H</span>
             <span style={{ fontSize: 32, fontWeight: 600 }}>
               {stats.expiringCount}
             </span>
             <span className="xs muted">Auto-revoked on expiry</span>
           </div>
-          <div className="glass card col" style={{ padding: 18, gap: 4 }}>
+          <div className="card col glass" style={{ padding: 18, gap: 4 }}>
             <span className="xs muted">NEVER EXPIRE</span>
             <span style={{ fontSize: 32, fontWeight: 600 }}>
               {stats.neverExpireCount}
             </span>
             <span className="xs muted">
-              {stats.neverExpireCount > 0 ? "Review recommended" : "All bounded"}
+              {stats.neverExpireCount > 0
+                ? "Review recommended"
+                : "All bounded"}
             </span>
           </div>
-          <div className="glass card col" style={{ padding: 18, gap: 4 }}>
+          <div className="card col glass" style={{ padding: 18, gap: 4 }}>
             <span className="xs muted">TOTAL DOWNLOADS</span>
             <span style={{ fontSize: 32, fontWeight: 600 }}>
               {stats.downloads}
@@ -236,8 +246,7 @@ export default function SharingPage() {
               <div
                 className="thead"
                 style={{
-                  gridTemplateColumns:
-                    "minmax(0,2.2fr) 1.3fr 1fr 0.9fr 210px",
+                  gridTemplateColumns: "minmax(0,2.2fr) 1.3fr 1fr 0.9fr 210px",
                 }}
               >
                 <span>File</span>
@@ -248,9 +257,14 @@ export default function SharingPage() {
               </div>
 
               {(isIncoming ? incomingQuery.isLoading : isLoading) ? (
-                <div className="col center muted" style={{ padding: "36px 20px" }}>
+                <div
+                  className="col center muted"
+                  style={{ padding: "36px 20px" }}
+                >
                   <span className="sm">
-                    {isIncoming ? "Loading files shared with you…" : "Loading active share links…"}
+                    {isIncoming
+                      ? "Loading files shared with you…"
+                      : "Loading active share links…"}
                   </span>
                 </div>
               ) : (isIncoming ? incomingQuery.error : error) ? (
@@ -261,7 +275,9 @@ export default function SharingPage() {
                   <span className="sm">
                     {(() => {
                       const err = isIncoming ? incomingQuery.error : error
-                      return err instanceof Error ? err.message : "Failed to load shares."
+                      return err instanceof Error
+                        ? err.message
+                        : "Failed to load shares."
                     })()}
                   </span>
                 </div>
@@ -271,7 +287,9 @@ export default function SharingPage() {
                   style={{ padding: "40px 20px", gap: 6 }}
                 >
                   <span className="h2">
-                    {isIncoming ? "Nothing shared with you yet" : "No matching share links"}
+                    {isIncoming
+                      ? "Nothing shared with you yet"
+                      : "No matching share links"}
                   </span>
                   <span className="sm muted">
                     {isIncoming
@@ -320,9 +338,27 @@ export default function SharingPage() {
                               {formatBytes(s.fileSize)} ·{" "}
                               {s.redacted ? "Redacted copy" : "Original"}
                             </span>
-                            {s.hasPin ? (
+                            {!s.hasPin ? null : isIncoming ? (
                               <Chip label="PIN" tone="clear" />
-                            ) : null}
+                            ) : (
+                              <Button
+                                label={
+                                  pinShown !== s.id
+                                    ? "Show PIN"
+                                    : (recallPin(s.id) ?? "PIN not saved here")
+                                }
+                                title="PINs are kept only in the browser that made the link"
+                                size="sm"
+                                variant="ghost"
+                                icon="key"
+                                aria-pressed={pinShown === s.id}
+                                onClick={() =>
+                                  setPinShown((id) =>
+                                    id === s.id ? null : s.id
+                                  )
+                                }
+                              />
+                            )}
                           </div>
                         </div>
                       </div>

@@ -1,6 +1,5 @@
 "use client"
 
-import { useRouter } from "next/navigation"
 import { Sidebar } from "@workspace/ui/components/glashus"
 import { useAuth } from "@/components/providers"
 import { formatBytes } from "@/lib/format"
@@ -8,7 +7,6 @@ import { recentAlerts } from "@/lib/security-alerts"
 import { useAudit, useFiles, useMe, useShares } from "@/lib/queries"
 
 export function AppSidebar({ active }: { active: string }) {
-  const router = useRouter()
   const { user, signOutUser } = useAuth()
   const meQuery = useMe()
   const sharesQuery = useShares()
@@ -35,10 +33,7 @@ export function AppSidebar({ active }: { active: string }) {
       sharedCount={sharedCount}
       noticeCount={noticeCount}
       userEmail={meQuery.data?.user.email || user?.email || null}
-      onSignOut={async () => {
-        await signOutUser()
-        router.replace("/auth")
-      }}
+      onSignOut={() => void signOutUser()}
     />
   )
 }

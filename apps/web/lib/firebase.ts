@@ -31,6 +31,8 @@ export function getFirebaseAuth(): Auth {
 }
 
 export const googleProvider = new GoogleAuthProvider()
+// Always ask which account, so signing out is not undone by one click.
+googleProvider.setCustomParameters({ prompt: "select_account" })
 
 /**
  * Returns the signed-in user's Firebase ID token (JWT) for API Authorization headers.

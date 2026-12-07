@@ -13,12 +13,12 @@ import { formatTimeOrDate, getDayBucket } from "@/lib/format"
 import { type AuditEventData, useAudit } from "@/lib/queries"
 import { alertKind, recentAlerts } from "@/lib/security-alerts"
 
-type CategoryFilter = "All" | "Sharing" | "AI" | "Security" | "Files"
+type CategoryFilter = "All" | "Sharing" | "Security" | "Files"
 
 const GLYPH_MAP: Record<AuditEventData["category"], string> = {
   files: "file",
   sharing: "share",
-  ai: "sparkle",
+  ai: "file",
   security: "shield",
 }
 
@@ -43,7 +43,6 @@ export default function ActivityPage() {
     const q = search.trim().toLowerCase()
     return events.filter((ev) => {
       if (filter === "Sharing" && ev.category !== "sharing") return false
-      if (filter === "AI" && ev.category !== "ai") return false
       if (filter === "Security" && ev.category !== "security") return false
       if (filter === "Files" && ev.category !== "files") return false
       if (q) {
@@ -120,13 +119,12 @@ export default function ActivityPage() {
 
         <div className="row wrap between" style={{ gap: 10 }}>
           <Seg
-            options="All|Sharing|AI|Security|Files"
+            options="All|Sharing|Security|Files"
             value={filter}
             onChange={(val) => {
               if (
                 val === "All" ||
                 val === "Sharing" ||
-                val === "AI" ||
                 val === "Security" ||
                 val === "Files"
               ) {
@@ -157,8 +155,7 @@ export default function ActivityPage() {
           >
             <span className="h2">No activity matching filter</span>
             <span className="sm muted">
-              Upload a file, create a share link, or ask AI to populate the
-              audit log.
+              Upload a file or create a share link to start the audit log.
             </span>
             <div style={{ marginTop: 6 }}>
               <Button

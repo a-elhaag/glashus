@@ -9,7 +9,7 @@ import { useDriveSearch, useFiles } from "@/lib/queries"
 
 interface PaletteItem {
   id: string
-  section: "Files" | "Commands" | "AI"
+  section: "Files" | "Commands"
   icon: string
   label: string
   meta?: string
@@ -32,10 +32,10 @@ const COMMAND_ITEMS: readonly PaletteItem[] = [
     id: "cmd-scan",
     section: "Commands",
     icon: "shield",
-    label: "Open scan report",
+    label: "Open virus scan",
     shortcut: "G R",
     href: "/sharing/scan",
-    keywords: "scan report dlp sensitive findings",
+    keywords: "virus scan quarantine sensitive safe",
   },
   {
     id: "cmd-drive",

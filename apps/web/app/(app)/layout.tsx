@@ -3,6 +3,7 @@
 import * as React from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { Button } from "@workspace/ui/components/glashus"
+import { AlertPopups } from "@/components/alert-popups"
 import { useAuth } from "@/components/providers"
 
 export default function AppAuthLayout({
@@ -74,5 +75,10 @@ export default function AppAuthLayout({
     )
   }
 
-  return <>{children}</>
+  return (
+    <>
+      {children}
+      <AlertPopups />
+    </>
+  )
 }

@@ -21,7 +21,6 @@ export const BOARD_ROUTES: Record<string, string> = {
   "Exposure.dc.html": "/security/exposure",
   "Canaries.dc.html": "/security/canaries",
   "Activity.dc.html": "/security/activity",
-  "States.dc.html": "/security/states",
 }
 
 export function resolveBoardHref(href?: string): string {

@@ -1,69 +1,131 @@
 "use client"
 
 import * as React from "react"
+import {
+  ActivityIcon,
+  ArchiveIcon,
+  BellIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  CloudIcon,
+  CodeIcon,
+  CopyIcon,
+  DownloadIcon,
+  EllipsisIcon,
+  ExternalLinkIcon,
+  EyeIcon,
+  FileIcon,
+  FileTextIcon,
+  FlagIcon,
+  FolderIcon,
+  GlobeIcon,
+  HardDriveIcon,
+  ImageIcon,
+  InfoIcon,
+  KeyRoundIcon,
+  LayoutGridIcon,
+  LinkIcon,
+  ListIcon,
+  ListFilterIcon,
+  LockIcon,
+  LogOutIcon,
+  MailIcon,
+  MapPinIcon,
+  MaximizeIcon,
+  MessageSquareIcon,
+  MinusIcon,
+  MusicIcon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  PlusIcon,
+  RectangleEllipsisIcon,
+  RotateCwIcon,
+  SearchIcon,
+  SendIcon,
+  Share2Icon,
+  ShieldCheckIcon,
+  SlidersHorizontalIcon,
+  SparkleIcon,
+  TableIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+  Undo2Icon,
+  UploadIcon,
+  UserIcon,
+  UsersIcon,
+  VideoIcon,
+  WaypointsIcon,
+  XIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
+} from "lucide-react"
 import { resolveBoardHref } from "@workspace/ui/lib/routes"
 
-const ICON_PATHS: Record<string, string> = {
-  drive: "M3 7l9-4 9 4-9 4-9-4z|M3 12l9 4 9-4|M3 17l9 4 9-4",
-  link: "M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1|M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1",
-  graph:
-    "M3 12a2 2 0 104 0 2 2 0 10-4 0M17 5a2 2 0 104 0 2 2 0 10-4 0M17 19a2 2 0 104 0 2 2 0 10-4 0|M7 11l10-5M7 13l10 5",
-  clock: "M3 12a9 9 0 1018 0 9 9 0 10-18 0|M12 7v5l3 2",
-  trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
-  shield: "M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6l7-3z",
-  upload: "M12 16V4M7 9l5-5 5 5M4 20h16",
-  download: "M12 4v12M7 11l5 5 5-5M4 20h16",
-  search: "M4 11a7 7 0 1014 0 7 7 0 10-14 0|M20 20l-3.5-3.5",
-  share: "M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7|M16 6l-4-4-4 4M12 2v13",
-  warn: "M12 9v4M12 17h.01|M10.3 3.9L2 18a2 2 0 001.7 3h16.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z",
-  check: "M5 12l5 5 9-11",
-  x: "M6 6l12 12M18 6L6 18",
-  chevR: "M9 6l6 6-6 6",
-  chevD: "M6 9l6 6 6-6",
-  chevL: "M15 6l-6 6 6 6",
-  plus: "M12 5v14M5 12h14",
-  minus: "M5 12h14",
-  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z|M9 12a3 3 0 106 0 3 3 0 10-6 0",
-  lock: "M6 11h12v9H6z|M8 11V8a4 4 0 018 0v3",
-  sparkle: "M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z",
-  chat: "M4 5h16v11H9l-5 4z",
-  file: "M6 3h8l4 4v14H6z|M14 3v4h4",
-  folder: "M3 6h6l2 2h10v11H3z",
-  sliders: "M4 7h10M18 7h2M4 17h2M10 17h10|M14 7a2 2 0 104 0 2 2 0 10-4 0M6 17a2 2 0 104 0 2 2 0 10-4 0",
-  bell: "M6 16V11a6 6 0 0112 0v5l2 2H4z|M10 20a2 2 0 004 0",
-  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
-  list: "M4 6h16M4 12h16M4 18h16",
-  zoomIn: "M4 11a7 7 0 1014 0 7 7 0 10-14 0|M20 20l-3.5-3.5M11 8v6M8 11h6",
-  zoomOut: "M4 11a7 7 0 1014 0 7 7 0 10-14 0|M20 20l-3.5-3.5M8 11h6",
-  undo: "M9 14L4 9l5-5|M4 9h10a6 6 0 010 12h-3",
-  copy: "M8 8h12v12H8z|M4 16V4h12",
-  more: "M5 12h.01M12 12h.01M19 12h.01",
-  send: "M4 12l16-8-6 16-3-7z",
-  user: "M5 20a7 7 0 0114 0|M8 8a4 4 0 108 0 4 4 0 10-8 0",
-  users: "M3 19a6 6 0 0112 0|M6 8a3 3 0 106 0 3 3 0 10-6 0M16 5a3 3 0 010 6M18 19a5 5 0 00-3-4.5",
-  play: "M7 4l13 8-13 8z",
-  pause: "M8 4v16M16 4v16",
-  flag: "M5 21V4h12l-2 4 2 4H5",
-  filter: "M4 6h16M7 12h10M10 18h4",
-  key: "M15 8a4 4 0 11-3 3.5L4 20h3v-3h3v-3|M16 7h.01",
-  mail: "M3 6h18v12H3z|M3 7l9 7 9-7",
-  image: "M3 5h18v14H3z|M3 16l5-5 4 4 3-3 6 6|M15 9a1 1 0 102 0 1 1 0 10-2 0",
-  table: "M3 5h18v14H3z|M3 10h18M9 5v14",
-  code: "M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14",
-  archive: "M4 7h16v4H4z|M5 11v9h14v-9M10 15h4",
-  music: "M9 18V6l10-2v12|M5 18a2 2 0 104 0 2 2 0 10-4 0M15 16a2 2 0 104 0 2 2 0 10-4 0",
-  doc: "M6 3h12v18H6z|M9 8h6M9 12h6M9 16h4",
-  rotate: "M20 11a8 8 0 10-2 6|M20 4v7h-7",
-  maximize: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
-  globe: "M3 12a9 9 0 1018 0 9 9 0 10-18 0|M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
-  info: "M3 12a9 9 0 1018 0 9 9 0 10-18 0|M12 11v5M12 8h.01",
-  logout: "M9 4H5v16h4|M16 8l4 4-4 4M20 12H9",
-  redact: "M4 6h16v4H4z|M4 14h10v4H4z",
-  video: "M3 6h13v12H3z|M16 10l5-3v10l-5-3",
-  cloud: "M7 18a4 4 0 010-8 5 5 0 019.5-1A4.5 4.5 0 0116 18z",
-  edit: "M4 20h4L19 9l-4-4L4 16z",
-  pin: "M12 21s7-6 7-12a7 7 0 10-14 0c0 6 7 12 7 12z",
-  pulse: "M3 12h4l3-8 4 16 3-8h4",
+const ICONS: Record<string, typeof FileIcon> = {
+  drive: HardDriveIcon,
+  link: LinkIcon,
+  graph: WaypointsIcon,
+  clock: ClockIcon,
+  trash: Trash2Icon,
+  shield: ShieldCheckIcon,
+  upload: UploadIcon,
+  download: DownloadIcon,
+  search: SearchIcon,
+  share: Share2Icon,
+  warn: TriangleAlertIcon,
+  check: CheckIcon,
+  x: XIcon,
+  chevR: ChevronRightIcon,
+  chevD: ChevronDownIcon,
+  chevL: ChevronLeftIcon,
+  plus: PlusIcon,
+  minus: MinusIcon,
+  eye: EyeIcon,
+  lock: LockIcon,
+  sparkle: SparkleIcon,
+  chat: MessageSquareIcon,
+  file: FileIcon,
+  folder: FolderIcon,
+  sliders: SlidersHorizontalIcon,
+  bell: BellIcon,
+  grid: LayoutGridIcon,
+  list: ListIcon,
+  zoomIn: ZoomInIcon,
+  zoomOut: ZoomOutIcon,
+  undo: Undo2Icon,
+  copy: CopyIcon,
+  more: EllipsisIcon,
+  send: SendIcon,
+  user: UserIcon,
+  users: UsersIcon,
+  play: PlayIcon,
+  pause: PauseIcon,
+  flag: FlagIcon,
+  filter: ListFilterIcon,
+  key: KeyRoundIcon,
+  mail: MailIcon,
+  image: ImageIcon,
+  table: TableIcon,
+  code: CodeIcon,
+  archive: ArchiveIcon,
+  music: MusicIcon,
+  doc: FileTextIcon,
+  rotate: RotateCwIcon,
+  maximize: MaximizeIcon,
+  globe: GlobeIcon,
+  info: InfoIcon,
+  logout: LogOutIcon,
+  redact: RectangleEllipsisIcon,
+  video: VideoIcon,
+  cloud: CloudIcon,
+  edit: PencilIcon,
+  pin: MapPinIcon,
+  pulse: ActivityIcon,
+  external: ExternalLinkIcon,
 }
 
 export interface IconProps {
@@ -72,40 +134,43 @@ export interface IconProps {
   className?: string
 }
 
+/** A rounded glass block. Keep in step with apps/web/app/icon.svg. */
 export function BrandMark({ size = 26 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="var(--accent)" />
-      <path
-        d="M7 15l9-8 9 8v10H7zM16 7v18"
-        fill="none"
-        stroke="#fff"
-        strokeWidth="2.5"
-        strokeLinejoin="round"
-      />
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      fill="#fff"
+      stroke="#fff"
+      strokeWidth="2.6"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect width="32" height="32" rx="9" fill="var(--accent)" stroke="none" />
+      <g opacity="1">
+        <path d="M16 6.5 24 11 16 15.5 8 11z" />
+      </g>
+      <g opacity="0.7">
+        <path d="M7 15 14 19v6.5L7 21.5z" />
+      </g>
+      <g opacity="0.4">
+        <path d="M25 15 18 19v6.5l7-4z" />
+      </g>
     </svg>
   )
 }
 
 export function Icon({ glyph = "file", size = 24, className }: IconProps) {
-  const px = Number(size) || 24
-  const paths = (ICON_PATHS[glyph] || ICON_PATHS.file || "").split("|")
+  const Glyph = ICONS[glyph] ?? FileIcon
   return (
-    <svg
-      width={px}
-      height={px}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
+    <Glyph
+      size={Number(size) || 24}
       strokeWidth={1.7}
-      strokeLinecap="round"
-      strokeLinejoin="round"
       aria-hidden="true"
       className={className}
       style={{ flex: "none", display: "block" }}
-    >
-      {paths.map((d, idx) => (d ? <path key={idx} d={d} /> : null))}
-    </svg>
+    />
   )
 }
 

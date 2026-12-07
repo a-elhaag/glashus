@@ -10,13 +10,12 @@ export const metadata: Metadata = {
 const TOC_ITEMS = [
   { id: "s1", label: "What we collect" },
   { id: "s2", label: "How we use it" },
-  { id: "s3", label: "AI processing" },
-  { id: "s4", label: "Where it is stored" },
-  { id: "s5", label: "Who else sees it" },
-  { id: "s6", label: "How long we keep it" },
-  { id: "s7", label: "Your choices" },
-  { id: "s8", label: "Children" },
-  { id: "s9", label: "Changes and contact" },
+  { id: "s3", label: "Where it is stored" },
+  { id: "s4", label: "Who else sees it" },
+  { id: "s5", label: "How long we keep it" },
+  { id: "s6", label: "Your choices" },
+  { id: "s7", label: "Children" },
+  { id: "s8", label: "Changes and contact" },
 ] as const
 
 export default function PrivacyPage() {
@@ -56,7 +55,7 @@ export default function PrivacyPage() {
             label="Get started"
             variant="dark"
             size="md"
-            href="Onboarding.dc.html"
+            href="/auth?signup"
           />
         </nav>
       </header>
@@ -143,25 +142,13 @@ export default function PrivacyPage() {
             show ads.
           </p>
 
-          <h2 id="s3">3. AI processing</h2>
-          <p>
-            AI features are off until you allow them, per folder. When allowed,
-            the needed text or image is sent to Gemini on Google Cloud Vertex AI
-            with detected sensitive values masked first. Every read is written
-            to your AI access log.
-          </p>
-          <p>
-            [CONFIRM AGAINST YOUR GOOGLE CLOUD TERMS: whether prompts and files
-            are used to train models, and how long they are retained.]
-          </p>
-
-          <h2 id="s4">4. Where it is stored</h2>
+          <h2 id="s3">3. Where it is stored</h2>
           <p>
             Files and metadata are stored on Google Cloud in [REGION]. Data is
             encrypted in transit and at rest.
           </p>
 
-          <h2 id="s5">5. Who else sees it</h2>
+          <h2 id="s4">4. Who else sees it</h2>
           <ul>
             <li>
               People you share with see only what you share, until the link
@@ -175,25 +162,25 @@ export default function PrivacyPage() {
             </li>
           </ul>
 
-          <h2 id="s6">6. How long we keep it</h2>
+          <h2 id="s5">5. How long we keep it</h2>
           <ul>
             <li>Trash: 30 days, then deleted for good.</li>
             <li>Old versions: [N] versions or [N] days.</li>
-            <li>Audit and AI logs: [N] days.</li>
+            <li>Audit logs: [N] days.</li>
             <li>Deleted accounts: removed within [N] days.</li>
           </ul>
 
-          <h2 id="s7">7. Your choices</h2>
+          <h2 id="s6">6. Your choices</h2>
           <p>
-            Export all your data, delete your account, turn AI off, or revoke
+            Export all your data, delete your account, or revoke
             any link at any time from Settings. Depending on where you live you
             may have further rights. [LIST BY JURISDICTION]
           </p>
 
-          <h2 id="s8">8. Children</h2>
+          <h2 id="s7">7. Children</h2>
           <p>Glashus is not for children under [AGE].</p>
 
-          <h2 id="s9">9. Changes and contact</h2>
+          <h2 id="s8">8. Changes and contact</h2>
           <p>
             We will tell you in the app before material changes take effect.
             Questions: [CONTACT EMAIL].
@@ -268,9 +255,6 @@ export default function PrivacyPage() {
             </div>
             <div className="col" style={{ gap: 10 }}>
               <span className="xs b">Project</span>
-              <Link href={resolveBoardHref("Kit.dc.html")} className="sm muted">
-                Component kit
-              </Link>
               <Link
                 href={resolveBoardHref("Shortcuts.dc.html")}
                 className="sm muted"
@@ -284,7 +268,7 @@ export default function PrivacyPage() {
           className="xs muted"
           style={{ margin: "36px 0 0", maxWidth: 760, lineHeight: 1.6 }}
         >
-          Google Cloud, Firebase, Vertex AI and Gemini are trademarks of Google
+          Google Cloud and Firebase are trademarks of Google
           LLC. Glashus is a student project and is not affiliated with or
           endorsed by Google.
         </p>
