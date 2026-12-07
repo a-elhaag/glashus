@@ -86,6 +86,10 @@ Provisioned in `us-central1`:
   4. `glashus-api` (`services/api/Dockerfile` via `services/api/cloudbuild.yaml`)
   5. `glashus-web` (`apps/web/Dockerfile` with `NEXT_PUBLIC_*` build args, `--allow-unauthenticated`)
 
+### Automatic deployment
+
+A push to `main` runs CI. If it passes, GitHub Actions builds `api`, `scanner`, `preview` and `web` and deploys them to Cloud Run (`.github/workflows/ci.yml`). It signs in with Workload Identity Federation, so no key is stored in GitHub. One-time setup: `bash scripts/setup-github-deploy.sh`.
+
 ## Monthly Cost Estimate (`glashus-dev`, Free-Tier Optimized)
 
 | Service | Idle / Student Demo Usage | Estimated Monthly Cost | Notes |
