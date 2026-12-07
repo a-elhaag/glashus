@@ -240,11 +240,12 @@ export async function uploadFileToGlashus(
   await putFileWithProgress(uploadUrl, file, contentType, callbacks?.onProgress)
   callbacks?.onStage?.("scanning")
 
-  return unwrapApi(
-    await glashusApi.POST("/v1/files/{id}/complete-upload", {
-      params: { path: { id: fileId } },
-    })
-  )
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const result = unwrapApi(await glashusApi.POST("/v1/files/{id}/complete-upload", { params: { path: { id: fileId } } }))
+    if (result.file.scanStatus !== "quarantined") return result
+    await new Promise(resolve => setTimeout(resolve, 2500))
+  }
+  throw new Error("Scan still pending. Check the file in Drive later.")
 }
 
 export async function uploadNewFileVersion(
@@ -271,11 +272,12 @@ export async function uploadNewFileVersion(
   await putFileWithProgress(uploadUrl, file, contentType, callbacks?.onProgress)
   callbacks?.onStage?.("scanning")
 
-  return unwrapApi(
-    await glashusApi.POST("/v1/files/{id}/versions/complete-upload", {
-      params: { path: { id: fileId } },
-    })
-  )
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const result = unwrapApi(await glashusApi.POST("/v1/files/{id}/versions/complete-upload", { params: { path: { id: fileId } } }))
+    if (result.file.scanStatus !== "quarantined") return result
+    await new Promise(resolve => setTimeout(resolve, 2500))
+  }
+  throw new Error("Version scan still pending. Check the file in Drive later.")
 }
 
 export async function restoreFileVersion(fileId: string, version: number) {

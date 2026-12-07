@@ -1,4 +1,5 @@
 import { createRoute } from "@hono/zod-openapi"
+import { randomUUID } from "node:crypto"
 import { FieldValue } from "firebase-admin/firestore"
 import { HTTPException } from "hono/http-exception"
 import {
@@ -772,12 +773,16 @@ export function registerDriveRoutes(app: ApiApp): void {
 
     const mime = body.mime || "application/octet-stream"
     const now = new Date().toISOString()
+    const eventarc = process.env.SCANNER_EVENTARC_ENABLED === "true"
+    if (fileData.encrypted && !eventarc) throw new HTTPException(503, { message: "Encrypted version upload is temporarily unavailable." })
+    const uploadId = eventarc ? randomUUID() : undefined
     await fileRef.set(
       {
         pendingVersionUpload: {
           mime,
           size: body.size,
           requestedAt: now,
+          ...(uploadId ? { uploadId } : {}),
         },
         updatedAt: now,
       },
@@ -785,7 +790,7 @@ export function registerDriveRoutes(app: ApiApp): void {
     )
 
     const uploadUrl = await createUploadSignedUrlAtPath(
-      getVersionQuarantinePath(uid, id),
+      getVersionQuarantinePath(uid, id, uploadId),
       mime
     )
 
@@ -810,6 +815,11 @@ export function registerDriveRoutes(app: ApiApp): void {
     }
 
     const fileData = fileSnap.data()!
+    if (process.env.SCANNER_EVENTARC_ENABLED === "true" || fileData.encrypted || fileData.pendingVersionUpload?.uploadId) {
+      const waiting = Boolean(fileData.pendingVersionUpload)
+      const findings = waiting ? [] : (await db.collection("files").doc(id).collection("findings").get()).docs.map(doc => toFinding(doc.id, doc.data()))
+      return c.json({ file: { ...toFileRecord(id, fileData), ...(waiting ? { scanStatus: "quarantined" as const } : {}) }, findings, blockedReason: waiting ? null : fileData.lastScanReason ?? null }, 200)
+    }
     const pending = fileData.pendingVersionUpload as
       | { mime?: string; size?: number }
       | undefined
@@ -1055,6 +1065,33 @@ export function registerDriveRoutes(app: ApiApp): void {
       targetVersionSnap.id,
       targetVersionSnap.data()!
     )
+    const targetData = targetVersionSnap.data()!
+    if (targetData.encrypted === true) {
+      const manifestHashes = targetVersion.chunkHashes
+      const nextVersion = computeNextVersion(currentFile.currentVersion)
+      const previousSize = currentFile.scanStatus === "clean" ? currentFile.size : 0
+      const now = new Date().toISOString()
+      const userRef = db.collection("users").doc(uid)
+      const findingsCol = db.collection("files").doc(id).collection("findings")
+      await db.runTransaction(async tx => {
+        const refs = manifestHashes.map(hash => userCollection(db, uid, "chunks").doc(hash))
+        const [latest, userDoc, oldFindings, ...chunks] = await Promise.all([tx.get(fileRef), tx.get(userRef), tx.get(findingsCol), ...refs.map(ref => tx.get(ref))])
+        if (!latest.exists || latest.data()?.currentVersion !== currentFile.currentVersion || latest.data()?.trashedAt || latest.data()?.pendingVersionUpload) throw new HTTPException(409, { message: "File changed during restore." })
+        if (targetData.author !== uid || chunks.some(chunk => !chunk.exists)) throw new HTTPException(404, { message: "Version content unavailable." })
+        const bytes = adjustBytesUsed(Number(userDoc.data()?.bytesUsed ?? 0), previousSize, targetVersion.size)
+        if (bytes > FREE_STORAGE_QUOTA_BYTES) throw new HTTPException(400, { message: "Storage quota exceeded." })
+        for (let index = 0; index < refs.length; index++) tx.update(refs[index]!, { refCount: FieldValue.increment(1) })
+        const restoredFindings = Array.isArray(targetData.findings) ? targetData.findings : []
+        if (refs.length + oldFindings.size + restoredFindings.length > 450) throw new HTTPException(409, { message: "Version has too many findings to restore atomically." })
+        for (const doc of oldFindings.docs) tx.delete(doc.ref)
+        for (const finding of restoredFindings) { const { id: findingId, ...fields } = finding; tx.set(findingsCol.doc(findingId), fields) }
+        tx.create(versionsCol.doc(String(nextVersion)), { ...targetData, version: nextVersion, createdAt: now, author: uid })
+        tx.update(fileRef, { currentVersion: nextVersion, encrypted: true, size: targetVersion.size, sha256: targetData.sha256, mime: targetData.mime, scanStatus: "clean", findingCount: restoredFindings.length, updatedAt: now })
+        tx.set(userRef, { bytesUsed: bytes }, { merge: true })
+        appendAuditEvent(db, tx, uid, { action: "file.version_restored", category: "files", title: "Restored encrypted version", detail: `Restored version ${n}`, target: id })
+      })
+      return c.json(toFileRecord(id, (await fileRef.get()).data()!), 200)
+    }
     const targetHash = targetVersion.chunkHashes[0]
     if (!targetHash) {
       throw new HTTPException(404, {
@@ -1101,6 +1138,7 @@ export function registerDriveRoutes(app: ApiApp): void {
         fileRef,
         {
           currentVersion: nextVersion,
+          encrypted: false,
           size: targetVersion.size,
           sha256: targetHash,
           scanStatus: "clean",
@@ -1379,6 +1417,7 @@ export function registerDriveRoutes(app: ApiApp): void {
       size: body.size,
       currentVersion: 1,
       scanStatus: "quarantined",
+      ...(process.env.SCANNER_EVENTARC_ENABLED === "true" ? { scanPipeline: "eventarc" } : {}),
       exposure: "private",
       findingCount: 0,
       originalBlocked: false,
@@ -1417,6 +1456,11 @@ export function registerDriveRoutes(app: ApiApp): void {
     }
 
     const fileData = fileSnap.data()!
+    if (process.env.SCANNER_EVENTARC_ENABLED === "true" || fileData.scanPipeline === "eventarc" || fileData.encrypted || fileData.lastScanGeneration) {
+      const record = toFileRecord(id, fileData)
+      const findings = record.scanStatus === "clean" ? (await db.collection("files").doc(id).collection("findings").get()).docs.map(doc => toFinding(doc.id, doc.data())) : []
+      return c.json({ file: record, findings, blockedReason: fileData.lastScanReason ?? null }, 200)
+    }
     const filename = String(fileData.name ?? "untitled")
     const mime = String(fileData.mime ?? "application/octet-stream")
 
