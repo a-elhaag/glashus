@@ -115,6 +115,16 @@ export function useShares() {
   })
 }
 
+export function useIncomingShares() {
+  const { user } = useAuth()
+  return useQuery({
+    queryKey: ["shares-incoming", user?.uid],
+    enabled: Boolean(user),
+    queryFn: async () =>
+      unwrapApi(await glashusApi.GET("/v1/shares/incoming")).shares,
+  })
+}
+
 export function useAudit() {
   const { user } = useAuth()
   return useQuery({
@@ -159,6 +169,7 @@ export function useInvalidateDrive() {
     void queryClient.invalidateQueries({ queryKey: ["files"] })
     void queryClient.invalidateQueries({ queryKey: ["drive-search"] })
     void queryClient.invalidateQueries({ queryKey: ["shares"] })
+    void queryClient.invalidateQueries({ queryKey: ["shares-incoming"] })
     void queryClient.invalidateQueries({ queryKey: ["audit"] })
     void queryClient.invalidateQueries({ queryKey: ["canaries"] })
     void queryClient.invalidateQueries({ queryKey: ["versions"] })

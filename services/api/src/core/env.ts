@@ -10,6 +10,12 @@ const EnvSchema = z.object({
   PREVIEW_SERVICE_URL: z.string().url().optional(),
   GCS_SIGNER_EMAIL: z.string().email().optional(),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
+  APP_BASE_URL: z.string().url().default("https://glashus.vercel.app"),
+  SMTP_HOST: z.string().default("smtp.gmail.com"),
+  SMTP_PORT: z.coerce.number().int().positive().default(465),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().optional(),
   VERTEX_GENERATION_MODEL: z.string().regex(/^[a-z0-9.-]+$/).default("gemini-3.5-flash"),
   VERTEX_GENERATION_LOCATION: z.string().regex(/^[a-z0-9-]+$/).default("us"),
 })

@@ -738,97 +738,6 @@
           "specific_people"
         ]
       },
-      "SafeExportResponse": {
-        "type": "object",
-        "properties": {
-          "exportId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "documents": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "label": {
-                  "type": "string"
-                },
-                "text": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "label",
-                "text"
-              ]
-            }
-          },
-          "maskedCount": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "exportId",
-          "documents",
-          "maskedCount"
-        ]
-      },
-      "SafeExportRequest": {
-        "type": "object",
-        "properties": {
-          "fileIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128,
-              "pattern": "^[A-Za-z0-9_-]+$"
-            },
-            "minItems": 1,
-            "maxItems": 8
-          }
-        },
-        "required": [
-          "fileIds"
-        ]
-      },
-      "RestoreExportResponse": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string"
-          },
-          "restoredCount": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "text",
-          "restoredCount"
-        ]
-      },
-      "RestoreExportRequest": {
-        "type": "object",
-        "properties": {
-          "exportId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "pattern": "^[A-Za-z0-9_-]+$"
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 524288
-          }
-        },
-        "required": [
-          "exportId",
-          "text"
-        ]
-      },
       "FileVersionListResponse": {
         "type": "object",
         "properties": {
@@ -1288,6 +1197,275 @@
           "document"
         ]
       },
+      "AuditListResponse": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEvent"
+            }
+          }
+        },
+        "required": [
+          "events"
+        ]
+      },
+      "AuditEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1,
+            "example": "file.upload"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AuditCategory"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "detail": {
+            "type": "string",
+            "default": ""
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "example": "fil_01JABC"
+          },
+          "actor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "fileCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "category",
+          "title",
+          "target",
+          "actor",
+          "time"
+        ]
+      },
+      "AuditCategory": {
+        "type": "string",
+        "enum": [
+          "files",
+          "sharing",
+          "ai",
+          "security"
+        ]
+      },
+      "CanaryListResponse": {
+        "type": "object",
+        "properties": {
+          "canaries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Canary"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CanaryTrigger"
+            }
+          }
+        },
+        "required": [
+          "canaries",
+          "history"
+        ]
+      },
+      "Canary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ownerUid": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fileId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "folderId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "folderName": {
+            "type": "string",
+            "default": "Drive"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CanaryStatus"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/CanaryChannel"
+          },
+          "detail": {
+            "type": "string",
+            "default": "Never opened. Checked every request."
+          },
+          "lastTriggeredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "ownerUid",
+          "fileId",
+          "name",
+          "status",
+          "lastTriggeredAt",
+          "createdAt"
+        ]
+      },
+      "CanaryStatus": {
+        "type": "string",
+        "enum": [
+          "armed",
+          "triggered",
+          "paused"
+        ]
+      },
+      "CanaryChannel": {
+        "type": "string",
+        "enum": [
+          "email",
+          "push",
+          "both"
+        ],
+        "default": "both"
+      },
+      "CanaryTrigger": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "canaryId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "canaryName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "when": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "alert_sent",
+              "ignored"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "canaryId",
+          "canaryName",
+          "when",
+          "source",
+          "result"
+        ]
+      },
+      "CreateCanaryRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "folderId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "channel": {
+            "$ref": "#/components/schemas/CanaryChannel"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateCanaryRequest": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "armed",
+              "paused"
+            ]
+          },
+          "channel": {
+            "$ref": "#/components/schemas/CanaryChannel"
+          }
+        }
+      },
       "ShareListResponse": {
         "type": "object",
         "properties": {
@@ -1485,631 +1663,6 @@
             "maxLength": 12
           }
         }
-      },
-      "AuditListResponse": {
-        "type": "object",
-        "properties": {
-          "events": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AuditEvent"
-            }
-          }
-        },
-        "required": [
-          "events"
-        ]
-      },
-      "AuditEvent": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "action": {
-            "type": "string",
-            "minLength": 1,
-            "example": "file.upload"
-          },
-          "category": {
-            "$ref": "#/components/schemas/AuditCategory"
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1
-          },
-          "detail": {
-            "type": "string",
-            "default": ""
-          },
-          "target": {
-            "type": "string",
-            "minLength": 1,
-            "example": "fil_01JABC"
-          },
-          "actor": {
-            "type": "string",
-            "minLength": 1
-          },
-          "device": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "default": null
-          },
-          "ip": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "default": null
-          },
-          "time": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "deviceId": {
-            "type": "string"
-          },
-          "fileCount": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "id",
-          "action",
-          "category",
-          "title",
-          "target",
-          "actor",
-          "time"
-        ]
-      },
-      "AuditCategory": {
-        "type": "string",
-        "enum": [
-          "files",
-          "sharing",
-          "ai",
-          "security"
-        ]
-      },
-      "AiLogListResponse": {
-        "type": "object",
-        "properties": {
-          "reads": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AiLogEntry"
-            }
-          },
-          "weeklyReads": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "totalMasked": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "reads",
-          "weeklyReads",
-          "totalMasked"
-        ]
-      },
-      "AiLogEntry": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "fileId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "fileName": {
-            "type": "string",
-            "minLength": 1
-          },
-          "folderName": {
-            "type": "string",
-            "default": "Drive"
-          },
-          "consentMode": {
-            "type": "string",
-            "default": "ask"
-          },
-          "purpose": {
-            "type": "string",
-            "minLength": 1,
-            "example": "ask_my_files"
-          },
-          "sentSummary": {
-            "type": "string"
-          },
-          "maskedCount": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "model": {
-            "type": "string",
-            "minLength": 1,
-            "example": "gemini-2.5-flash"
-          },
-          "time": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "fileId",
-          "fileName",
-          "purpose",
-          "sentSummary",
-          "maskedCount",
-          "model",
-          "time"
-        ]
-      },
-      "CanaryListResponse": {
-        "type": "object",
-        "properties": {
-          "canaries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Canary"
-            }
-          },
-          "history": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CanaryTrigger"
-            }
-          }
-        },
-        "required": [
-          "canaries",
-          "history"
-        ]
-      },
-      "Canary": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "ownerUid": {
-            "type": "string",
-            "minLength": 1
-          },
-          "fileId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1
-          },
-          "folderId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "default": null
-          },
-          "folderName": {
-            "type": "string",
-            "default": "Drive"
-          },
-          "status": {
-            "$ref": "#/components/schemas/CanaryStatus"
-          },
-          "channel": {
-            "$ref": "#/components/schemas/CanaryChannel"
-          },
-          "detail": {
-            "type": "string",
-            "default": "Never opened. Checked every request."
-          },
-          "lastTriggeredAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "ownerUid",
-          "fileId",
-          "name",
-          "status",
-          "lastTriggeredAt",
-          "createdAt"
-        ]
-      },
-      "CanaryStatus": {
-        "type": "string",
-        "enum": [
-          "armed",
-          "triggered",
-          "paused"
-        ]
-      },
-      "CanaryChannel": {
-        "type": "string",
-        "enum": [
-          "email",
-          "push",
-          "both"
-        ],
-        "default": "both"
-      },
-      "CanaryTrigger": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "canaryId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "canaryName": {
-            "type": "string",
-            "minLength": 1
-          },
-          "when": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "source": {
-            "type": "string",
-            "minLength": 1
-          },
-          "result": {
-            "type": "string",
-            "enum": [
-              "alert_sent",
-              "ignored"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "canaryId",
-          "canaryName",
-          "when",
-          "source",
-          "result"
-        ]
-      },
-      "CreateCanaryRequest": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255
-          },
-          "folderId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "default": null
-          },
-          "channel": {
-            "$ref": "#/components/schemas/CanaryChannel"
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "UpdateCanaryRequest": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "armed",
-              "paused"
-            ]
-          },
-          "channel": {
-            "$ref": "#/components/schemas/CanaryChannel"
-          }
-        }
-      },
-      "AskFilesResponse": {
-        "type": "object",
-        "properties": {
-          "answer": {
-            "type": "string"
-          },
-          "citations": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AskCitation"
-            }
-          },
-          "maskedCount": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "ignoredCount": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "consentBlocked": {
-            "type": "boolean"
-          },
-          "consentMessage": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "confirmationFolders": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id",
-                "name"
-              ]
-            },
-            "default": []
-          },
-          "coverage": {
-            "type": "object",
-            "properties": {
-              "eligibleFiles": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "searchedFiles": {
-                "type": "integer",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "eligibleFiles",
-              "searchedFiles"
-            ]
-          }
-        },
-        "required": [
-          "answer",
-          "citations",
-          "maskedCount",
-          "ignoredCount",
-          "consentBlocked",
-          "consentMessage"
-        ]
-      },
-      "AskCitation": {
-        "type": "object",
-        "properties": {
-          "sourceNumber": {
-            "type": "integer",
-            "exclusiveMinimum": 0
-          },
-          "fileId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "fileName": {
-            "type": "string",
-            "minLength": 1
-          },
-          "detail": {
-            "type": "string",
-            "minLength": 1
-          },
-          "excerpt": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "sourceNumber",
-          "fileId",
-          "fileName",
-          "detail",
-          "excerpt"
-        ]
-      },
-      "AskFilesRequest": {
-        "type": "object",
-        "properties": {
-          "question": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
-          },
-          "folderId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "minLength": 1,
-            "default": null
-          },
-          "confirmedFolderIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "maxItems": 6,
-            "default": []
-          }
-        },
-        "required": [
-          "question"
-        ]
-      },
-      "SuggestFileNameResponse": {
-        "type": "object",
-        "properties": {
-          "suggestions": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "maskedCount": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "consentBlocked": {
-            "type": "boolean"
-          },
-          "consentMessage": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "confirmationFolders": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id",
-                "name"
-              ]
-            },
-            "default": []
-          }
-        },
-        "required": [
-          "suggestions",
-          "maskedCount",
-          "consentBlocked",
-          "consentMessage"
-        ]
-      },
-      "SuggestFileNameRequest": {
-        "type": "object",
-        "properties": {
-          "confirmedFolderIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "maxItems": 6,
-            "default": []
-          }
-        }
-      },
-      "CleanupResponse": {
-        "type": "object",
-        "properties": {
-          "suggestions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CleanupSuggestion"
-            }
-          },
-          "unverifiedCandidates": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "suggestions",
-          "unverifiedCandidates"
-        ]
-      },
-      "CleanupSuggestion": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "duplicate",
-              "stale",
-              "blocked",
-              "never_expires"
-            ]
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          },
-          "reclaimBytes": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "actionLabel": {
-            "type": "string",
-            "minLength": 1
-          },
-          "fileId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "shareId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "kind",
-          "title",
-          "reason",
-          "reclaimBytes",
-          "actionLabel",
-          "fileId",
-          "shareId"
-        ]
       }
     },
     "parameters": {}
@@ -2386,154 +1939,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/ai-safe-export": {
-      "post": {
-        "tags": [
-          "Privacy"
-        ],
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SafeExportRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Tokenized copies with no private source metadata",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SafeExportResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid selection or restore text",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Source or export unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Inspection or storage unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/ai-safe-export/restore": {
-      "post": {
-        "tags": [
-          "Privacy"
-        ],
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RestoreExportRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Privately restored text using the owner's original files",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RestoreExportResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid selection or restore text",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Source or export unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Inspection or storage unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -3975,6 +3380,186 @@
         }
       }
     },
+    "/v1/audit": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audit events for the authenticated user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/canaries": {
+      "get": {
+        "tags": [
+          "Security"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Canary bait files and trigger history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanaryListResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Security"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCanaryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Canary created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Canary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Folder not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/canaries/{id}": {
+      "patch": {
+        "tags": [
+          "Security"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCanaryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Canary updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Canary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/canaries/{id}/test": {
+      "post": {
+        "tags": [
+          "Security"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Simulated test trigger logged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanaryTrigger"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Canary is paused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/shares": {
       "get": {
         "tags": [
@@ -4034,6 +3619,30 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shares/incoming": {
+      "get": {
+        "tags": [
+          "Sharing"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active shares addressed to the signed-in user's verified email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareListResponse"
                 }
               }
             }
@@ -4199,353 +3808,6 @@
           },
           "429": {
             "description": "Owner monthly download cap reached",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/audit": {
-      "get": {
-        "tags": [
-          "Activity"
-        ],
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Audit events for the authenticated user",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuditListResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/ai/log": {
-      "get": {
-        "tags": [
-          "AI"
-        ],
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "AI access log entries for the authenticated user",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AiLogListResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/canaries": {
-      "get": {
-        "tags": [
-          "Security"
-        ],
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Canary bait files and trigger history",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CanaryListResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Security"
-        ],
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateCanaryRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Canary created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Canary"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Folder not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/canaries/{id}": {
-      "patch": {
-        "tags": [
-          "Security"
-        ],
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateCanaryRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Canary updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Canary"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/canaries/{id}/test": {
-      "post": {
-        "tags": [
-          "Security"
-        ],
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Simulated test trigger logged",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CanaryTrigger"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Canary is paused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/ai/ask": {
-      "post": {
-        "tags": [
-          "AI"
-        ],
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AskFilesRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Consent-gated grounded response across consented Drive files",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AskFilesResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Sensitive-data inspection or Vertex AI unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/files/{id}/suggest-name": {
-      "post": {
-        "tags": [
-          "AI"
-        ],
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SuggestFileNameRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Consent-gated filename suggestions for the file",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuggestFileNameResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "File not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Sensitive-data inspection or Vertex AI unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/cleanup": {
-      "get": {
-        "tags": [
-          "Drive"
-        ],
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Explainable cleanup suggestions from actual file metadata, storage checksums and recent activity",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CleanupResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
