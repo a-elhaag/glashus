@@ -6,7 +6,6 @@ import type {
   ShareRecord,
   UserProfile,
 } from "@workspace/schema"
-import { effectiveAiConsent, isAiEligibleFile } from "./consent.js"
 
 type ExposureInput = {
   files: FileRecord[]
@@ -77,37 +76,6 @@ export function calculateExposure(
         detail:
           "Access has no time limit. Revoke the link or replace it with an expiring link.",
         actionLabel: "Revoke link",
-      })
-    }
-  }
-
-  // Consent is permission, not evidence that the AI has read a file.
-  // Use the same eligibility and consent policy as the AI read endpoint.
-  if (input.aiMode !== "off") {
-    const folderMap = new Map(
-      input.folders.map((folder) => [folder.id, folder])
-    )
-    const groups = new Map<string, FileRecord[]>()
-    for (const file of files) {
-      if (!file.folderId || !isAiEligibleFile(file)) continue
-      const folder = folderMap.get(file.folderId)
-      if (effectiveAiConsent(input.aiMode, folder) === "off") continue
-      const group = groups.get(file.folderId) ?? []
-      group.push(file)
-      groups.set(file.folderId, group)
-    }
-    for (const [folderId, group] of groups) {
-      const folder = folderMap.get(folderId)!
-      const mode = effectiveAiConsent(input.aiMode, folder)
-      const sensitive = group.some((file) => file.findingCount > 0)
-      add((mode === "allow" ? 6 : 3) + (sensitive ? 4 : 0), {
-        id: `risk-ai-folder-${folderId}`,
-        kind: "ai_consent",
-        fileId: null,
-        shareId: null,
-        title: `AI access enabled for ${folder.name}`,
-        detail: `${group.length} eligible file(s); consent mode: ${mode}.${sensitive ? " Includes files with sensitive findings." : ""} Review AI permissions in Settings.`,
-        actionLabel: "Review AI consent",
       })
     }
   }

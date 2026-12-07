@@ -23,10 +23,8 @@ import {
   useMe,
 } from "@/lib/queries"
 
-type ConsentLevel = "Off" | "Ask" | "Allow"
 type SettingsSectionId =
   | "account"
-  | "ai-consent"
   | "notifications"
   | "security"
   | "data"
@@ -37,35 +35,20 @@ const NAV_ITEMS: Array<{
   icon: string
 }> = [
   { id: "account", label: "Account", icon: "user" },
-  { id: "ai-consent", label: "AI consent", icon: "sparkle" },
   { id: "notifications", label: "Notifications", icon: "bell" },
   { id: "security", label: "Security", icon: "shield" },
   { id: "data", label: "Data and export", icon: "download" },
 ]
 
-function consentToUi(consent: "off" | "ask" | "allow"): ConsentLevel {
-  if (consent === "allow") return "Allow"
-  if (consent === "ask") return "Ask"
-  return "Off"
-}
-
-function uiToConsent(val: string): "off" | "ask" | "allow" | null {
-  if (val === "Off") return "off"
-  if (val === "Ask") return "ask"
-  if (val === "Allow") return "allow"
-  return null
-}
-
 export default function SettingsPage() {
   const router = useRouter()
   const { signOutUser } = useAuth()
   const meQuery = useMe()
-  const foldersQuery = useFolders()
   const invalidateDrive = useInvalidateDrive()
 
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const [activeNav, setActiveNav] =
-    React.useState<SettingsSectionId>("ai-consent")
+    React.useState<SettingsSectionId>("account")
   const [search, setSearch] = React.useState("")
 
   const [displayName, setDisplayName] = React.useState("")
@@ -131,29 +114,6 @@ export default function SettingsPage() {
     }
   }
 
-  const updateFolderConsent = async (
-    folderId: string,
-    folderName: string,
-    nextVal: string
-  ) => {
-    const mapped = uiToConsent(nextVal)
-    if (!mapped) return
-    try {
-      unwrapApi(
-        await glashusApi.PATCH("/v1/folders/{id}", {
-          params: { path: { id: folderId } },
-          body: { aiConsent: mapped },
-        })
-      )
-      invalidateDrive()
-      showToast(`AI consent for ${folderName} set to ${nextVal}`)
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to update folder consent"
-      )
-    }
-  }
-
   const handleExportAll = async () => {
     try {
       const data = unwrapApi(await glashusApi.GET("/v1/export"))
@@ -207,7 +167,6 @@ export default function SettingsPage() {
     [query]
   )
 
-  const folders = foldersQuery.data ?? []
   const user = meQuery.data?.user
   const usage = meQuery.data?.usage
   const storagePct =
@@ -222,9 +181,6 @@ export default function SettingsPage() {
         )
       : 0
 
-  const showAiConsent = matchesSection(
-    "ai consent gemini folder masking off ask allow"
-  )
   const showNotifications = matchesSection(
     "notifications alerts mass-change canary triggers weekly exposure summary"
   )
@@ -237,7 +193,6 @@ export default function SettingsPage() {
   const showData = matchesSection("your data export json zip files download sign out")
 
   const anySectionVisible =
-    showAiConsent ||
     showNotifications ||
     showAccount ||
     showSecurity ||
@@ -303,66 +258,6 @@ export default function SettingsPage() {
                   onClick={() => void meQuery.refetch()}
                 />
               </div>
-            ) : null}
-
-            {showAiConsent ? (
-              <section
-                id="ai-consent"
-                className="glass card col"
-                style={{ gap: 6 }}
-              >
-                <div className="row between wrap" style={{ gap: 8 }}>
-                  <h2 className="h2">AI consent</h2>
-                  {user ? (
-                    <Seg
-                      options="Off|Ask|Allow"
-                      value={consentToUi(user.aiMode)}
-                      onChange={(val) => {
-                        const mode = uiToConsent(val)
-                        if (mode) {
-                          void patchSettings(
-                            { aiMode: mode },
-                            `Default AI mode set to ${val}`
-                          )
-                        }
-                      }}
-                      aria-label="Global AI mode"
-                    />
-                  ) : null}
-                </div>
-                <p className="p muted" style={{ margin: "0 0 8px" }}>
-                  Off blocks AI access. Ask requires approval for each question.
-                  Allow permits access to consented folders; their own settings still apply.
-                  Files outside consented folders and Vault folders are excluded.
-                </p>
-
-                {folders.length === 0 ? (
-                  <span className="sm muted" style={{ padding: "8px 0" }}>
-                    Create folders in Drive to set per-folder AI consent.
-                  </span>
-                ) : (
-                  folders.map((folder) => (
-                    <div
-                      key={folder.id}
-                      className="row wrap"
-                      style={{ padding: "10px 0", gap: 12 }}
-                    >
-                      <Icon glyph="folder" size={16} />
-                      <span className="grow sm m">{folder.name}</span>
-                      {folder.vault ? (
-                        <span className="xs muted">Vault · AI access off</span>
-                      ) : (
-                        <Seg
-                          options="Off|Ask|Allow"
-                          value={consentToUi(folder.aiConsent)}
-                          onChange={(val) => void updateFolderConsent(folder.id, folder.name, val)}
-                          aria-label={`AI consent for ${folder.name}`}
-                        />
-                      )}
-                    </div>
-                  ))
-                )}
-              </section>
             ) : null}
 
             {showNotifications ? (

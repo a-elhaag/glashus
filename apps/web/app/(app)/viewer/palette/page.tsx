@@ -82,14 +82,6 @@ const COMMAND_ITEMS: readonly PaletteItem[] = [
     keywords: "exposure map graph",
   },
   {
-    id: "cmd-ailog",
-    section: "Commands",
-    icon: "clock",
-    label: "Open AI access log",
-    href: "/ai/log",
-    keywords: "ai log gemini audit",
-  },
-  {
     id: "cmd-activity",
     section: "Commands",
     icon: "clock",
@@ -111,7 +103,7 @@ const COMMAND_ITEMS: readonly PaletteItem[] = [
     icon: "sliders",
     label: "Open settings",
     href: "/drive/settings",
-    keywords: "settings quotas ai consent security",
+    keywords: "settings quotas security",
   },
 ]
 
@@ -176,23 +168,9 @@ export default function PalettePage() {
     return []
   }, [normalizedQuery, files.length])
 
-  const aiItem = React.useMemo<PaletteItem>(() => {
-    const trimmed = query.trim()
-    return {
-      id: "ai-ask",
-      section: "AI",
-      icon: "sparkle",
-      label: trimmed ? `Ask my files: “${trimmed}”` : "Ask my files…",
-      shortcut: "↵",
-      href: trimmed
-        ? `/ai/ask?q=${encodeURIComponent(trimmed)}`
-        : "/ai/ask",
-    }
-  }, [query])
-
   const visibleItems = React.useMemo(
-    () => [...files, ...commands, aiItem],
-    [files, commands, aiItem]
+    () => [...files, ...commands],
+    [files, commands]
   )
 
   const safeIndex =
@@ -201,7 +179,6 @@ export default function PalettePage() {
       : 0
 
   const commandOffset = files.length
-  const aiIndex = files.length + commands.length
 
   React.useEffect(() => {
     inputRef.current?.focus()
@@ -411,32 +388,6 @@ export default function PalettePage() {
               No matching files or commands for “{query.trim()}”.
             </div>
           ) : null}
-
-          <span className="navlabel">AI</span>
-          <Link
-            key={aiItem.id}
-            id={aiItem.id}
-            ref={(el) => {
-              itemRefs.current[aiIndex] = el
-            }}
-            href={aiItem.href}
-            role="option"
-            aria-selected={aiIndex === safeIndex}
-            onMouseEnter={() => setActiveIndex(aiIndex)}
-            className={`row${aiIndex === safeIndex ? " sel" : ""}`}
-            style={{
-              gap: 12,
-              padding: "0 12px",
-              height: 44,
-              borderRadius: 10,
-            }}
-          >
-            <Icon glyph={aiItem.icon} size={16} />
-            <span className="grow sm m ell">{aiItem.label}</span>
-            {aiItem.shortcut ? (
-              <span className="kbd">{aiItem.shortcut}</span>
-            ) : null}
-          </Link>
         </div>
       </div>
     </div>

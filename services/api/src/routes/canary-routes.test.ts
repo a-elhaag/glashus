@@ -108,7 +108,6 @@ await replace("../core/storage.ts", {
     return { sample: storedContent, contentType: "text/plain" }
   },
 })
-await replace("../core/export-dlp.ts", { inspectExportText: async () => [] })
 
 const { app } = await import("../app.js")
 
@@ -207,34 +206,4 @@ test("a download through a share link raises an alert", async () => {
     "Share link · Chrome on Windows · download"
   )
   assert.equal(alerts().length, 1)
-})
-
-test("an AI-safe export of the bait raises an alert", async () => {
-  const { fileId } = await arm()
-
-  const response = await post("/v1/ai-safe-export", { fileIds: [fileId] })
-
-  assert.equal(response.status, 200)
-  assert.match(String(history()[0]!.source), /AI-safe export$/)
-  assert.equal(alerts().length, 1)
-})
-
-test("asking the AI never reads the bait", async () => {
-  documents.set("users/u1/folders/work", { name: "Work", aiConsent: "allow" })
-  const { fileId } = await arm("work")
-  documents.set("users/u1/files/notes", {
-    ...documents.get(`users/u1/files/${fileId}`),
-    name: "notes.txt",
-  })
-  // Reading fails, so the request stops before any model is called.
-  storedContent = Buffer.alloc(0)
-
-  const response = await post("/v1/ai/ask", {
-    question: "Summarize",
-    folderId: "work",
-  })
-
-  assert.equal(response.status, 200)
-  assert.deepEqual(contentReads, ["notes"])
-  assert.equal(alerts().length, 0)
 })

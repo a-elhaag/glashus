@@ -125,24 +125,6 @@ export function useAudit() {
   })
 }
 
-export function useCleanup() {
-  const { user } = useAuth()
-  return useQuery({
-    queryKey: ["cleanup", user?.uid],
-    enabled: Boolean(user),
-    queryFn: async () => unwrapApi(await glashusApi.GET("/v1/cleanup")),
-  })
-}
-
-export function useAiLog() {
-  const { user } = useAuth()
-  return useQuery({
-    queryKey: ["ai-log", user?.uid],
-    enabled: Boolean(user),
-    queryFn: async () => unwrapApi(await glashusApi.GET("/v1/ai/log")),
-  })
-}
-
 export function useCanaries() {
   const { user } = useAuth()
   return useQuery({
@@ -178,9 +160,7 @@ export function useInvalidateDrive() {
     void queryClient.invalidateQueries({ queryKey: ["drive-search"] })
     void queryClient.invalidateQueries({ queryKey: ["shares"] })
     void queryClient.invalidateQueries({ queryKey: ["audit"] })
-    void queryClient.invalidateQueries({ queryKey: ["ai-log"] })
     void queryClient.invalidateQueries({ queryKey: ["canaries"] })
-    void queryClient.invalidateQueries({ queryKey: ["cleanup"] })
     void queryClient.invalidateQueries({ queryKey: ["versions"] })
   }
 }

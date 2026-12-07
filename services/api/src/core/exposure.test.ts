@@ -136,34 +136,6 @@ test("each non-expiring share has its own actionable risk", () => {
   )
 })
 
-test("AI permissions affect the score and disabling consent improves it", () => {
-  const allowed = calculateExposure({ ...base, aiMode: "allow" })
-  const ask = calculateExposure({ ...base, aiMode: "ask" })
-  const off = calculateExposure({
-    ...base,
-    aiMode: "allow",
-    folders: [{ ...folder, aiConsent: "off" }],
-  })
-  assert.equal(allowed.score, 94)
-  assert.equal(ask.score, 97)
-  assert.equal(off.score, 100)
-  assert.equal(allowed.risks[0]?.kind, "ai_consent")
-  assert.equal(allowed.risks[0]?.shareId, null)
-  assert.equal(ExposureSummaryResponseSchema.safeParse(allowed).success, true)
-})
-
-test("vault, missing folder, blocked, trashed and unsupported files are excluded from AI scope", () => {
-  for (const input of [
-    { ...base, files: [{ ...file, folderId: null }] },
-    { ...base, folders: [{ ...folder, vault: true }] },
-    { ...base, folders: [] },
-    { ...base, files: [{ ...file, scanStatus: "blocked" as const }] },
-    { ...base, files: [{ ...file, trashedAt: date }] },
-    { ...base, files: [{ ...file, name: "photo.png", mime: "image/png" }] },
-  ])
-    assert.equal(calculateExposure({ ...input, aiMode: "allow" }).score, 100)
-})
-
 test("score is bounded and equal risks have deterministic ordering", () => {
   const shares = Array.from({ length: 30 }, (_, i) => ({
     ...share,
@@ -174,18 +146,6 @@ test("score is bounded and equal risks have deterministic ordering", () => {
   assert.deepEqual(
     result,
     calculateExposure({ ...base, shares: [...shares].reverse() })
-  )
-})
-
-test("the account switch and folder switch both affect effective AI exposure", () => {
-  const files = [{ ...file, findingCount: 2 }]
-  const input = { ...base, files, aiMode: "allow" as const }
-  assert.equal(calculateExposure(input).score, 90)
-  assert.equal(calculateExposure({ ...input, aiMode: "off" }).score, 100)
-  assert.equal(
-    calculateExposure({ ...input, folders: [{ ...folder, aiConsent: "ask" }] })
-      .score,
-    93
   )
 })
 
