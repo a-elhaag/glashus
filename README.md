@@ -76,7 +76,27 @@ Provisioned in `us-central1`:
 
 ## Deployment
 
+- **Live Public URL (`glashus-web`):** `https://glashus-web-311338441224.us-central1.run.app`
+- **API URL (`glashus-api`):** `https://glashus-api-311338441224.us-central1.run.app`
 - **Infrastructure (`infra/`):** Provision buckets, Firestore, KMS, IAM, and Artifact Registry with Terraform (`cd infra && terraform init && terraform apply`).
-- **API (`services/api`):** Deploy to Cloud Run via `gcloud builds submit --config services/api/cloudbuild.yaml --project glashus-dev` (or `gcloud run deploy glashus-api --source services/api --region us-central1 --project glashus-dev`).
+- **Cloud Run Services (`us-central1`, `glashus-dev`):**
+  1. `glashus-preview` (`services/preview/Dockerfile`, private, `roles/run.invoker` for `glashus-api`)
+  2. `glashus-scanner` (`services/scanner/Dockerfile`, `--args=serve`, wired to Eventarc trigger `glashus-scanner-quarantine` on `glashus-dev-quarantine`)
+  3. `glashus-delivery-cleanup` (`services/jobs/Dockerfile`, `--command=node --args=dist/index.js,delivery-cleanup`, invoked by Cloud Tasks queue `delivery-cleanup`)
+  4. `glashus-api` (`services/api/Dockerfile` via `services/api/cloudbuild.yaml`)
+  5. `glashus-web` (`apps/web/Dockerfile` with `NEXT_PUBLIC_*` build args, `--allow-unauthenticated`)
+
+## Monthly Cost Estimate (`glashus-dev`, Free-Tier Optimized)
+
+| Service | Idle / Student Demo Usage | Estimated Monthly Cost | Notes |
+|---|---|---|---|
+| **Cloud Run** (`web`, `api`, `scanner`, `preview`, `delivery-cleanup`) | `minScale = 0`, <180k vCPU-s & 360k GiB-s/mo | **$0.00** | Scales to zero when idle; covered by Always Free tier. |
+| **Cloud Storage** (`quarantine`, `clean`, `delivery`, `clamav-db`) | <5 GB-months in `us-central1` | **$0.00** | Covered by 5 GB Always Free tier; 1-day lifecycle rules on `quarantine` & `delivery`. |
+| **Cloud Firestore & Firebase Auth** | <50k reads/day, <20k writes/day, <1 GB | **$0.00** | Covered by Spark/Free tier limits. |
+| **Cloud Tasks & Eventarc** | <1M tasks / <5M events/mo | **$0.00** | Covered by monthly free tiers. |
+| **Artifact Registry** (`glashus`) | ≤500 MB (after pruning untagged digests) | **$0.00** | 0.5 GB/month free tier; `$0.10/GB-mo` above 0.5 GB. |
+| **Cloud KMS** (`master-kek`) | 1 active symmetric key version | **$0.06** | `$0.06/month` per active key version (no free tier). |
+| **Cloud DLP & Cloud Monitoring** | Light demo scans + 1 uptime alert | **~$0.00–$0.50** | Pay-per-GB inspected (DLP); basic Monitoring metrics/uptime are free. |
+| **Total** | | **~$0.06–$0.56 / month** | Delete `glashus-dev` resources after grading to return to `$0.00`. |
 - **Web (`apps/web`):** Deployed to Vercel (`NEXT_PUBLIC_API_URL=https://glashus-api-ltvmbprniq-uc.a.run.app`).
 - **Scanner (`services/scanner`):** Build with `docker build -f services/scanner/Dockerfile -t glashus-scanner .` and run with `CLAMAV_DB_BUCKET=glashus-dev-clamav-db`.
