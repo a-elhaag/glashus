@@ -19,7 +19,7 @@ const ALERT_KINDS: Record<string, AlertKind> = {
   "canary.trigger": {
     glyph: "flag",
     advice: "secure your account and check your share links",
-    action: { label: "Open Canaries", icon: "flag", href: "/ai/canaries" },
+    action: { label: "Open Canaries", icon: "flag", href: "/security/canaries" },
   },
 }
 

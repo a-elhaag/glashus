@@ -3,12 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import {
-  Button,
-  Chip,
-  FileTile,
-  Icon,
-} from "@workspace/ui/components/glashus"
+import { Button, Chip, FileTile, Icon, BrandMark } from "@workspace/ui/components/glashus"
 import { glashusApi } from "@/lib/api"
 import { extractExt, formatBytes, formatShortDate } from "@/lib/format"
 import { unwrapApi } from "@/lib/queries"
@@ -169,9 +164,7 @@ function RecipientInner() {
       >
         <div className="row between">
           <Link href="/" className="row" style={{ gap: 8 }}>
-            <span className="tile" style={{ width: 28, height: 28 }}>
-              <Icon glyph="shield" size={14} />
-            </span>
+            <BrandMark />
             <span className="m">Glashus</span>
           </Link>
           <Chip label="60 s signed link" tone="clear" />

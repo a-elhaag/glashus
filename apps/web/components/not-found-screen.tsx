@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Button } from "@workspace/ui/components/glashus"
+import { Button, BrandMark } from "@workspace/ui/components/glashus"
 import { resolveBoardHref } from "@workspace/ui/lib/routes"
 
 export function NotFoundScreen() {
@@ -14,30 +14,7 @@ export function NotFoundScreen() {
           className="row"
           style={{ gap: 10 }}
         >
-          <div
-            style={{
-              width: 26,
-              height: 26,
-              borderRadius: 8,
-              background:
-                "linear-gradient(145deg, #fff, rgba(255,255,255,0.35))",
-              border: "1px solid rgba(17,17,17,0.12)",
-              position: "relative",
-            }}
-            aria-hidden="true"
-          >
-            <div
-              style={{
-                position: "absolute",
-                right: 4,
-                bottom: 4,
-                width: 7,
-                height: 7,
-                borderRadius: 7,
-                background: "var(--accent)",
-              }}
-            />
-          </div>
+          <BrandMark />
           <span
             style={{ fontSize: 17, fontWeight: 600, letterSpacing: "-0.02em" }}
           >
@@ -51,12 +28,6 @@ export function NotFoundScreen() {
             className="btn btn-md btn-ghost"
           >
             Features
-          </Link>
-          <Link
-            href={resolveBoardHref("Landing.dc.html#cloud")}
-            className="btn btn-md btn-ghost"
-          >
-            Google Cloud
           </Link>
           <Link
             href={resolveBoardHref("Landing.dc.html#faq")}

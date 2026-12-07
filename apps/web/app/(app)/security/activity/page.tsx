@@ -83,7 +83,7 @@ export default function ActivityPage() {
           sub="Immutable audit stream of uploads, scans, share links, and security events."
           cta="Exposure map"
           ctaIcon="graph"
-          ctaHref="/ai/exposure"
+          ctaHref="/security/exposure"
           searchValue={search}
           onSearchChange={setSearch}
         />

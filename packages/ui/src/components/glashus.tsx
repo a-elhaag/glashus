@@ -72,6 +72,21 @@ export interface IconProps {
   className?: string
 }
 
+export function BrandMark({ size = 26 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill="var(--accent)" />
+      <path
+        d="M7 15l9-8 9 8v10H7zM16 7v18"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 export function Icon({ glyph = "file", size = 24, className }: IconProps) {
   const px = Number(size) || 24
   const paths = (ICON_PATHS[glyph] || ICON_PATHS.file || "").split("|")
@@ -491,6 +506,7 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { k: "drive", g: "drive", label: "Drive", href: "Main.dc.html" },
   { k: "folders", g: "folder", label: "Folders", href: "Folder.dc.html" },
   { k: "trash", g: "trash", label: "Trash", href: "Trash.dc.html" },
+  { k: "notifications", g: "bell", label: "Notifications", href: "/notifications" },
   { t: "label", label: "Exposure" },
   {
     k: "shared",
@@ -499,7 +515,7 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
     href: "Shared.dc.html",
   },
   { k: "exposure", g: "graph", label: "Exposure map", href: "Exposure.dc.html" },
-  { k: "scan", g: "shield", label: "Scan report", href: "Scan.dc.html" },
+  { k: "scan", g: "shield", label: "Virus scan", href: "Scan.dc.html" },
   { k: "canaries", g: "flag", label: "Canaries", href: "Canaries.dc.html" },
   { k: "activity", g: "pulse", label: "Activity", href: "Activity.dc.html" },
 ]
@@ -510,6 +526,7 @@ export interface SidebarProps {
   storageText?: string
   storagePercent?: number
   sharedCount?: number
+  noticeCount?: number
   userEmail?: string | null
   onSignOut?: () => void
 }
@@ -520,6 +537,7 @@ export function Sidebar({
   storageText = "0 B of 10 GB",
   storagePercent = 0,
   sharedCount,
+  noticeCount,
   userEmail,
   onSignOut,
 }: SidebarProps) {
@@ -529,7 +547,6 @@ export function Sidebar({
       className={["glass", className ?? ""].filter(Boolean).join(" ")}
       style={{
         width: 248,
-        minHeight: 868,
         borderRadius: 22,
         padding: "22px 12px 14px",
         display: "flex",
@@ -542,31 +559,7 @@ export function Sidebar({
         className="row"
         style={{ padding: "0 10px 14px", gap: 10 }}
       >
-        <div
-          style={{
-            width: 26,
-            height: 26,
-            borderRadius: 8,
-            background:
-              "linear-gradient(145deg, rgba(255,255,255,0.95), rgba(255,255,255,0.35))",
-            border: "1px solid rgba(17,17,17,0.12)",
-            boxShadow: "inset 0 -6px 10px rgba(17,17,17,0.06)",
-            position: "relative",
-          }}
-          aria-hidden="true"
-        >
-          <div
-            style={{
-              position: "absolute",
-              right: 4,
-              bottom: 4,
-              width: 7,
-              height: 7,
-              borderRadius: 7,
-              background: "var(--accent)",
-            }}
-          />
-        </div>
+        <BrandMark />
         <span
           style={{
             fontSize: 17,
@@ -592,7 +585,9 @@ export function Sidebar({
           >
             <Icon glyph={item.g} size={16} />
             <span className="grow">{item.label}</span>
-            {item.k === "shared" && sharedCount !== undefined && sharedCount > 0 ? (
+            {item.k === "notifications" && noticeCount ? (
+              <span className="chip chip-accent">{noticeCount}</span>
+            ) : item.k === "shared" && sharedCount !== undefined && sharedCount > 0 ? (
               <span className="xs muted">{sharedCount}</span>
             ) : item.count ? (
               <span className="xs muted">{item.count}</span>
@@ -674,6 +669,8 @@ export interface PageHeadProps {
   onCtaClick?: React.MouseEventHandler<HTMLElement>
   searchValue?: string
   onSearchChange?: (value: string) => void
+  /** Extra controls, on the same line as search. */
+  actions?: React.ReactNode
 }
 
 export function PageHead({
@@ -685,6 +682,7 @@ export function PageHead({
   onCtaClick,
   searchValue,
   onSearchChange,
+  actions,
 }: PageHeadProps) {
   const searchId = React.useId()
   const hasCta = cta !== "none"
@@ -708,7 +706,8 @@ export function PageHead({
           </p>
         ) : null}
       </div>
-      <div className="row">
+      <div className="row wrap">
+        {actions}
         <label
           htmlFor={searchId}
           className="glass row searchbox"

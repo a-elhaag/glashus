@@ -78,7 +78,7 @@ const COMMAND_ITEMS: readonly PaletteItem[] = [
     section: "Commands",
     icon: "graph",
     label: "Open exposure map",
-    href: "/ai/exposure",
+    href: "/security/exposure",
     keywords: "exposure map graph",
   },
   {
@@ -86,7 +86,7 @@ const COMMAND_ITEMS: readonly PaletteItem[] = [
     section: "Commands",
     icon: "clock",
     label: "Open activity timeline",
-    href: "/ai/activity",
+    href: "/security/activity",
     keywords: "activity audit timeline events",
   },
   {
@@ -94,7 +94,7 @@ const COMMAND_ITEMS: readonly PaletteItem[] = [
     section: "Commands",
     icon: "flag",
     label: "Open canaries",
-    href: "/ai/canaries",
+    href: "/security/canaries",
     keywords: "canaries bait alerts",
   },
   {

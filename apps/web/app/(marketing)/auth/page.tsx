@@ -11,7 +11,7 @@ import {
   signInWithPopup,
   updateProfile,
 } from "firebase/auth"
-import { Field, Icon, resolveBoardHref } from "@workspace/ui/components/glashus"
+import { Field, Icon, resolveBoardHref, BrandMark } from "@workspace/ui/components/glashus"
 import { useAuth } from "@/components/providers"
 import { glashusApi } from "@/lib/api"
 import {
@@ -170,30 +170,7 @@ export default function AuthPage() {
           className="row"
           style={{ gap: 10, alignSelf: "flex-start" }}
         >
-          <div
-            style={{
-              width: 26,
-              height: 26,
-              borderRadius: 8,
-              background:
-                "linear-gradient(145deg, #fff, rgba(255,255,255,0.35))",
-              border: "1px solid rgba(17,17,17,0.12)",
-              position: "relative",
-            }}
-            aria-hidden="true"
-          >
-            <div
-              style={{
-                position: "absolute",
-                right: 4,
-                bottom: 4,
-                width: 7,
-                height: 7,
-                borderRadius: 7,
-                background: "var(--accent)",
-              }}
-            />
-          </div>
+          <BrandMark />
           <span style={{ fontSize: 17, fontWeight: 600 }}>Glashus</span>
         </Link>
 

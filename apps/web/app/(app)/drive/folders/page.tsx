@@ -149,6 +149,9 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
   const searching = Boolean(search.trim())
   const searchQuery = useDriveSearch(search, currentFolderId ?? "root")
   const [busy, setBusy] = React.useState(false)
+  const [uploads, setUploads] = React.useState<
+    { key: string; name: string; percent: number; state: string }[]
+  >([])
   const [toastMsg, setToastMsg] = React.useState<string | null>(null)
 
   React.useEffect(() => {
@@ -236,7 +239,11 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
           mod: formatShortDate(f.updatedAt),
           size: formatBytes(f.size),
           flag:
-            f.findingCount > 0
+            f.scanStatus === "blocked"
+              ? "Blocked by virus scan"
+              : f.scanStatus === "quarantined"
+                ? "Scanning…"
+                : f.findingCount > 0
               ? `${f.findingCount} finding${f.findingCount === 1 ? "" : "s"}`
               : undefined,
         }
@@ -592,16 +599,47 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
       say(`Uploading ${dropped.length} file(s) to quarantine…`)
       let cleanCount = 0
       let blockedCount = 0
-      for (const file of dropped) {
+      const batch = dropped.map((file) => ({
+        file,
+        key: crypto.randomUUID(),
+      }))
+      const update = (key: string, percent: number, state: string) =>
+        setUploads((list) =>
+          list.map((u) => (u.key === key ? { ...u, percent, state } : u))
+        )
+      setUploads((list) => [
+        ...list,
+        ...batch.map(({ file, key }) => ({
+          key,
+          name: file.name,
+          percent: 0,
+          state: "Waiting",
+        })),
+      ])
+      for (const { file, key } of batch) {
         try {
-          const res = await uploadFileToGlashus(file, currentFolderId)
+          const res = await uploadFileToGlashus(file, currentFolderId, {
+            onProgress: (percent) => update(key, percent, "Uploading"),
+            onStage: (stage) => {
+              if (stage !== "scanning") return
+              update(key, 100, "Scanning")
+              invalidateDrive()
+            },
+          })
           if (res.blockedReason) blockedCount += 1
           else cleanCount += 1
+          update(key, 100, res.blockedReason ? "Blocked" : "Done")
         } catch {
           blockedCount += 1
+          update(key, 100, "Failed")
         }
       }
       invalidateDrive()
+      const keys = new Set(batch.map((item) => item.key))
+      setTimeout(
+        () => setUploads((list) => list.filter((u) => !keys.has(u.key))),
+        6000
+      )
       say(
         blockedCount > 0
           ? `Uploaded ${cleanCount} clean · ${blockedCount} blocked`
@@ -1083,45 +1121,8 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
           cta="Upload"
           ctaIcon="upload"
           ctaHref={uploadHref}
-          searchValue={search}
-          onSearchChange={(value) => {
-            setSearch(value)
-            setSelected([])
-            setAnchorId(null)
-            setMenu(null)
-          }}
-        />
-
-        <div className="row wrap between">
-          <nav className="row sm" style={{ gap: 6 }} aria-label="Breadcrumb">
-            {breadcrumbs.map((crumb, idx) => (
-              <React.Fragment key={crumb.id ?? "root"}>
-                {idx > 0 ? <Icon glyph="chevR" size={14} /> : null}
-                {idx < breadcrumbs.length - 1 ? (
-                  <button
-                    type="button"
-                    className="muted"
-                    style={{
-                      border: 0,
-                      background: "transparent",
-                      cursor: "pointer",
-                      padding: 0,
-                    }}
-                    onClick={() => openFolder(crumb.id)}
-                  >
-                    {crumb.name}
-                  </button>
-                ) : (
-                  <span className="m">{crumb.name}</span>
-                )}
-              </React.Fragment>
-            ))}
-          </nav>
-
-          <div className="row wrap" style={{ gap: 10 }}>
-            <span className="xs muted">
-              Double-click folder to open · press <span className="kbd">?</span>
-            </span>
+          actions={
+            <>
             <div className="seg" role="group" aria-label="View">
               <button
                 type="button"
@@ -1159,7 +1160,103 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
               icon="plus"
               onClick={openNewFolderModal}
             />
-          </div>
+            </>
+          }
+          searchValue={search}
+          onSearchChange={(value) => {
+            setSearch(value)
+            setSelected([])
+            setAnchorId(null)
+            setMenu(null)
+          }}
+        />
+
+        <div className="row wrap between" style={{ marginBottom: -12 }}>
+          <nav className="row sm" style={{ gap: 6 }} aria-label="Breadcrumb">
+            {breadcrumbs.map((crumb, idx) => (
+              <React.Fragment key={crumb.id ?? "root"}>
+                {idx > 0 ? <Icon glyph="chevR" size={14} /> : null}
+                {idx < breadcrumbs.length - 1 ? (
+                  <button
+                    type="button"
+                    className="muted"
+                    style={{
+                      border: 0,
+                      background: "transparent",
+                      cursor: "pointer",
+                      padding: 0,
+                    }}
+                    onClick={() => openFolder(crumb.id)}
+                  >
+                    {crumb.name}
+                  </button>
+                ) : (
+                  <span className="m">{crumb.name}</span>
+                )}
+              </React.Fragment>
+            ))}
+          </nav>
+          <span className="xs muted">
+            Double-click folder to open · press <span className="kbd">?</span>
+          </span>
+        </div>
+
+        {/* Space is always held, so selecting never moves the rows under a double-click */}
+        <div style={{ position: "sticky", top: 16, zIndex: 10, height: 50, marginBlock: -8 }}>
+          {selectedItems.length > 0 ? (
+            <div
+              className="glass row wrap pop"
+              style={{
+                gap: 10,
+                padding: "8px 8px 8px 18px",
+                borderRadius: 14,
+              }}
+            >
+              <span className="sm m">{selectedItems.length} selected</span>
+              {singleFile ? (
+                <Button
+                  label="Share"
+                  variant="primary"
+                  size="sm"
+                  icon="share"
+                  onClick={openShareModal}
+                />
+              ) : null}
+              {selectedItems.length === 1 && singleSelected ? (
+                <Button
+                  label="Rename"
+                  variant="secondary"
+                  size="sm"
+                  icon="edit"
+                  onClick={() => openRenameModal(singleSelected)}
+                />
+              ) : null}
+              <Button
+                label="Move to"
+                variant="secondary"
+                size="sm"
+                icon="folder"
+                onClick={openMoveModal}
+              />
+              {singleFile ? (
+                <Button
+                  label="Download"
+                  variant="secondary"
+                  size="sm"
+                  icon="download"
+                  onClick={() => void handleDownloadSelected(singleFile.id)}
+                />
+              ) : null}
+              <Button
+                label={busy ? "Working…" : "Trash / Delete"}
+                variant="danger"
+                size="sm"
+                icon="trash"
+                disabled={busy}
+                onClick={() => void trashItems()}
+              />
+            </div>
+          ) : null}
         </div>
 
         {loading ? (
@@ -1479,62 +1576,22 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
           </div>
         ) : null}
 
-        {selectedItems.length > 0 ? (
-          <div
-            className="glass row wrap pop"
-            style={{
-              position: "sticky",
-              bottom: 16,
-              alignSelf: "center",
-              gap: 10,
-              padding: "8px 8px 8px 18px",
-              borderRadius: 14,
-              transformOrigin: "bottom center",
-            }}
-          >
-            <span className="sm m">{selectedItems.length} selected</span>
-            {singleFile ? (
-              <Button
-                label="Share"
-                variant="primary"
-                size="sm"
-                icon="share"
-                onClick={openShareModal}
-              />
-            ) : null}
-            {selectedItems.length === 1 && singleSelected ? (
-              <Button
-                label="Rename"
-                variant="secondary"
-                size="sm"
-                icon="edit"
-                onClick={() => openRenameModal(singleSelected)}
-              />
-            ) : null}
-            <Button
-              label="Move to"
-              variant="secondary"
-              size="sm"
-              icon="folder"
-              onClick={openMoveModal}
-            />
-            {singleFile ? (
-              <Button
-                label="Download"
-                variant="secondary"
-                size="sm"
-                icon="download"
-                onClick={() => void handleDownloadSelected(singleFile.id)}
-              />
-            ) : null}
-            <Button
-              label={busy ? "Working…" : "Trash / Delete"}
-              variant="danger"
-              size="sm"
-              icon="trash"
-              disabled={busy}
-              onClick={() => void trashItems()}
-            />
+        {uploads.length > 0 ? (
+          <div className="uploads glass-menu col" role="status" aria-live="polite">
+            <span className="sm m">Uploads</span>
+            {uploads.map((u) => (
+              <div key={u.key} className="col" style={{ gap: 4 }}>
+                <div className="row between xs">
+                  <span className="ell">{u.name}</span>
+                  <span className="muted">
+                    {u.state === "Uploading" ? `${u.percent}%` : u.state}
+                  </span>
+                </div>
+                <div className={`bar acc${u.state === "Scanning" ? " busy" : ""}`}>
+                  <i style={{ width: `${u.percent}%` }} />
+                </div>
+              </div>
+            ))}
           </div>
         ) : null}
       </main>
