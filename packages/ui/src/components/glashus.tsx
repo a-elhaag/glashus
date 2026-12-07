@@ -490,7 +490,6 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { t: "label", label: "Library" },
   { k: "drive", g: "drive", label: "Drive", href: "Main.dc.html" },
   { k: "folders", g: "folder", label: "Folders", href: "Folder.dc.html" },
-  { k: "cleanup", g: "archive", label: "Cleanup", href: "Cleanup.dc.html" },
   { k: "trash", g: "trash", label: "Trash", href: "Trash.dc.html" },
   { t: "label", label: "Exposure" },
   {
@@ -503,10 +502,6 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { k: "scan", g: "shield", label: "Scan report", href: "Scan.dc.html" },
   { k: "canaries", g: "flag", label: "Canaries", href: "Canaries.dc.html" },
   { k: "activity", g: "pulse", label: "Activity", href: "Activity.dc.html" },
-  { t: "label", label: "AI" },
-  { k: "ask", g: "sparkle", label: "Ask my files", href: "Ask.dc.html" },
-  { k: "ailog", g: "clock", label: "AI access log", href: "AILog.dc.html" },
-  { k: "export", g: "copy", label: "AI-safe export", href: "Export.dc.html" },
 ]
 
 export interface SidebarProps {

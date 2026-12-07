@@ -13,8 +13,6 @@ import {
   Seg,
 } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
-import { AiConsentPrompt, useAiConsentRequest } from "@/components/ai-consent-prompt"
-import { AiSourceList, type AiCitation } from "@/components/ai-source-list"
 import { glashusApi } from "@/lib/api"
 import { extractExt, formatBytes, formatShortDate } from "@/lib/format"
 import {
@@ -30,7 +28,7 @@ import {
   useShares,
 } from "@/lib/queries"
 
-type InspectorTab = "Details" | "Access" | "Versions" | "Ask"
+type InspectorTab = "Details" | "Access" | "Versions"
 
 type PreviewKind = "image" | "pdf" | "video" | "audio" | "csv" | "text" | "office" | "other"
 
@@ -85,7 +83,6 @@ function ViewerInner() {
   const { data: folders = [] } = useFolders()
   const { data: shares = [] } = useShares()
   const invalidate = useInvalidateDrive()
-  const { ask: askWithConsent, suggestName: suggestNameWithConsent, pending: pendingConsent, decide: decideConsent } = useAiConsentRequest()
 
   const [selectedId, setSelectedId] = React.useState<string>(paramFileId ?? "")
   React.useEffect(() => {
@@ -129,20 +126,6 @@ function ViewerInner() {
   const previewRequestRef = React.useRef(0)
 
   const [findings, setFindings] = React.useState<FindingData[]>([])
-  const [askInput, setAskInput] = React.useState("")
-  const [asking, setAsking] = React.useState(false)
-  const [suggestingName, setSuggestingName] = React.useState(false)
-  const [nameSuggestions, setNameSuggestions] = React.useState<string[]>([])
-  const [askHistory, setAskHistory] = React.useState<
-    Array<{
-      id: string
-      role: "user" | "assistant"
-      text: string
-      consentBlocked?: boolean
-      citations?: AiCitation[]
-      coverage?: { eligibleFiles: number; searchedFiles: number }
-    }>
-  >([])
 
   const [busyAction, setBusyAction] = React.useState<string | null>(null)
   const [toast, setToast] = React.useState<string | null>(null)
@@ -269,7 +252,6 @@ function ViewerInner() {
     }
     setZoom(100)
     setRotation(0)
-    setAskHistory([])
     setVersionError(null)
     void loadSignedPreview(file)
 
@@ -396,107 +378,6 @@ function ViewerInner() {
     }
   }
 
-  const handleAsk = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!file || !askInput.trim() || asking) return
-    if (!file.folderId) {
-      notify("Move this file into a folder with AI consent before asking AI.")
-      return
-    }
-    const q = askInput.trim()
-    setAskInput("")
-    const msgId = `u-${Date.now()}`
-    setAskHistory((prev) => [...prev, { id: msgId, role: "user", text: q }])
-    setAsking(true)
-    try {
-      const res = await askWithConsent(q, file.folderId)
-      if (!res) {
-        setAskHistory((prev) => [...prev, { id: `c-${Date.now()}`, role: "assistant", text: "Request cancelled. No files were sent to AI." }])
-        return
-      }
-      setAskHistory((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now()}`,
-          role: "assistant",
-          text: res.consentBlocked
-            ? res.consentMessage || res.answer
-            : res.answer,
-          consentBlocked: res.consentBlocked,
-          citations: res.citations,
-          coverage: res.coverage,
-        },
-      ])
-    } catch (err) {
-      setAskHistory((prev) => [
-        ...prev,
-        {
-          id: `e-${Date.now()}`,
-          role: "assistant",
-          text: err instanceof Error ? err.message : "Could not ask AI.",
-        },
-      ])
-    } finally {
-      invalidate()
-      setAsking(false)
-    }
-  }
-
-  React.useEffect(() => {
-    setNameSuggestions([])
-  }, [file?.id])
-
-  const handleSuggestName = async () => {
-    if (!file || suggestingName) return
-    if (!file.folderId) {
-      notify("Move this file into a folder with AI consent before suggesting names.")
-      return
-    }
-    setSuggestingName(true)
-    setNameSuggestions([])
-    try {
-      const res = await suggestNameWithConsent(file.id, file.name)
-      if (!res) {
-        notify("Name suggestion cancelled.")
-        return
-      }
-      if (res.consentBlocked) {
-        notify(res.consentMessage ?? "AI consent is required for this folder.")
-        return
-      }
-      if (res.suggestions.length === 0) {
-        notify("No alternative filename suggestions were found.")
-        return
-      }
-      setNameSuggestions(res.suggestions)
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not suggest names.")
-    } finally {
-      invalidate()
-      setSuggestingName(false)
-    }
-  }
-
-  const handleApplySuggestedName = async (newName: string) => {
-    if (!file || busyAction !== null) return
-    setBusyAction("rename")
-    try {
-      unwrapApi(
-        await glashusApi.PATCH("/v1/files/{id}", {
-          params: { path: { id: file.id } },
-          body: { name: newName },
-        })
-      )
-      setNameSuggestions([])
-      invalidate()
-      notify(`Renamed file to ${newName}`)
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not rename file.")
-    } finally {
-      setBusyAction(null)
-    }
-  }
-
   const kind = !file ? "other" : isOfficePdf ? "pdf" : detectPreviewKind(file)
   const activeFindings = findings.filter((f) => !f.safe)
   const railFiles = React.useMemo(() => {
@@ -598,14 +479,6 @@ function ViewerInner() {
                 }}
               />
               <Button
-                label={suggestingName ? "Suggesting…" : "Suggest name"}
-                variant="ghost"
-                icon="sparkle"
-                size="md"
-                disabled={suggestingName || busyAction !== null || file.scanStatus !== "clean"}
-                onClick={() => void handleSuggestName()}
-              />
-              <Button
                 label={urlLoading ? "Refreshing…" : "Refresh link"}
                 variant="ghost"
                 icon="rotate"
@@ -630,22 +503,6 @@ function ViewerInner() {
             </div>
           ) : null}
         </header>
-
-        {nameSuggestions.length > 0 ? (
-          <div className="glass-soft row wrap" style={{ padding: "8px 14px", borderRadius: 14, gap: 8 }}>
-            <span className="xs muted">Suggested names:</span>
-            {nameSuggestions.map((suggestion) => (
-              <Button
-                key={suggestion}
-                label={suggestion}
-                size="sm"
-                variant="secondary"
-                disabled={busyAction !== null}
-                onClick={() => void handleApplySuggestedName(suggestion)}
-              />
-            ))}
-          </div>
-        ) : null}
 
         {filesLoading ? (
           <div className="glass card" style={{ padding: 24 }}>
@@ -916,14 +773,13 @@ function ViewerInner() {
               {!fullScreen && file ? (
                 <aside className="glass col" style={{ borderRadius: 20, padding: 14, gap: 14 }} aria-label="Details">
                 <Seg
-                  options="Details|Access|Versions|Ask"
+                  options="Details|Access|Versions"
                   value={tab}
                   onChange={(val) => {
                     if (
                       val === "Details" ||
                       val === "Access" ||
-                      val === "Versions" ||
-                      val === "Ask"
+                      val === "Versions"
                     ) {
                       setTab(val)
                     }
@@ -1208,86 +1064,7 @@ function ViewerInner() {
                       </div>
                     )}
                   </div>
-                ) : (
-                  <div className="col" style={{ gap: 12, flex: 1 }}>
-                    <div
-                      className="glass-soft row"
-                      style={{ borderRadius: 12, padding: "10px 12px", gap: 8, alignItems: "flex-start" }}
-                    >
-                      <span style={{ color: "var(--accent)" }}>
-                        <Icon glyph="shield" size={16} />
-                      </span>
-                      <span className="xs muted" style={{ lineHeight: 1.5 }}>
-                        Gemini sees files in {folderName}. Sensitive tokens are
-                        masked and every read is logged.
-                      </span>
-                    </div>
-                    <div className="col" style={{ gap: 10, maxHeight: 340, overflowY: "auto", flex: 1 }}>
-                      {askHistory.length === 0 ? (
-                        <span className="sm muted">
-                          Ask a question about this document below.
-                        </span>
-                      ) : (
-                        askHistory.map((m) => (
-                          <div
-                            key={m.id}
-                            className={m.role === "user" ? "col" : "glass-soft col"}
-                            style={{
-                              alignSelf: m.role === "user" ? "flex-end" : "flex-start",
-                              maxWidth: m.role === "user" ? "85%" : "94%",
-                              padding: "10px 12px",
-                              borderRadius:
-                                m.role === "user"
-                                  ? "14px 14px 4px 14px"
-                                  : "14px 14px 14px 4px",
-                              background: m.role === "user" ? "var(--ink)" : undefined,
-                              color: m.role === "user" ? "#fff" : undefined,
-                              gap: 4,
-                              borderColor: m.consentBlocked
-                                ? "rgba(217,119,6,0.4)"
-                                : undefined,
-                            }}
-                          >
-                            <span className="sm" style={{ lineHeight: 1.5 }}>{m.text}</span>
-                            {m.coverage ? (
-                              <span className="xs muted">
-                                Searched {m.coverage.searchedFiles} of {m.coverage.eligibleFiles} eligible files.
-                              </span>
-                            ) : null}
-                            {m.citations ? <AiSourceList citations={m.citations} /> : null}
-                            {m.consentBlocked ? (
-                              <Link
-                                href="/drive/settings#ai-consent"
-                                className="xs m"
-                                style={{ color: "var(--accent)" }}
-                              >
-                                Allow AI in Settings
-                              </Link>
-                            ) : null}
-                          </div>
-                        ))
-                      )}
-                    </div>
-                    <form onSubmit={handleAsk} className="row" style={{ gap: 8 }}>
-                      <input
-                        className="input grow"
-                        aria-label="Ask about files in this folder"
-                        value={askInput}
-                        onChange={(e) => setAskInput(e.target.value)}
-                        placeholder="Ask about files in this folder…"
-                      />
-                      <Button
-                        label={asking ? "…" : "Send"}
-                        icon="send"
-                        iconOnly
-                        size="md"
-                        variant="primary"
-                        type="submit"
-                        disabled={asking}
-                      />
-                    </form>
-                  </div>
-                )}
+                ) : null}
               </aside>
               ) : null}
             </div>
@@ -1298,7 +1075,6 @@ function ViewerInner() {
             <Icon glyph="check" size={14} /> {toast}
           </div>
         ) : null}
-        {pendingConsent ? <AiConsentPrompt pending={pendingConsent} onDecision={decideConsent} /> : null}
       </main>
     </div>
   )

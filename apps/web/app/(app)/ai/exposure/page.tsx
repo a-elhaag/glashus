@@ -12,7 +12,6 @@ import { glashusApi } from "@/lib/api"
 import { formatBytes } from "@/lib/format"
 import {
   unwrapApi,
-  useAiLog,
   useExposure,
   useFiles,
   useInvalidateDrive,
@@ -37,7 +36,6 @@ export default function ExposureMapPage() {
   const { data: exposure } = useExposure()
   const { data: files = [], isLoading } = useFiles({ trashed: false })
   const { data: shares = [] } = useShares()
-  const { data: aiLog } = useAiLog()
   const invalidate = useInvalidateDrive()
 
   const [selectedId, setSelectedId] = React.useState<string>("you")
@@ -61,8 +59,6 @@ export default function ExposureMapPage() {
     () => shares.filter((s) => !s.revokedAt),
     [shares]
   )
-
-  const reads = React.useMemo(() => aiLog?.reads ?? [], [aiLog])
 
   const graph = React.useMemo(() => {
     const rankedFiles = [...files]
@@ -102,12 +98,10 @@ export default function ExposureMapPage() {
     const hasPeople = activeShares.some(
       (s) => s.audience === "specific_people"
     )
-    const hasAi = reads.length > 0
 
     rankedFiles.forEach((f, idx) => {
       const y = 75 + idx * 80
       const fShares = activeShares.filter((s) => s.fileId === f.id)
-      const fReads = reads.filter((r) => r.fileId === f.id)
       const isPublic = fShares.some((s) => s.audience === "anyone")
       const isPeople = fShares.some((s) => s.audience === "specific_people")
       const exposed = isPublic || (fShares.length > 0 && f.findingCount > 0)
@@ -148,14 +142,6 @@ export default function ExposureMapPage() {
           exposed: f.findingCount > 0,
         })
       }
-      if (fReads.length > 0) {
-        edges.push({
-          id: `e-${f.id}-ai`,
-          from: nodeId,
-          to: "target-ai",
-          exposed: false,
-        })
-      }
     })
 
     if (hasPublic) {
@@ -186,21 +172,8 @@ export default function ExposureMapPage() {
           .map((s) => s.id),
       })
     }
-    if (hasAi) {
-      nodes.push({
-        id: "target-ai",
-        label: "Gemini AI",
-        sub: `${reads.length} masked read(s)`,
-        x: 700,
-        y: 400,
-        kind: "target",
-        exposed: false,
-        shareIds: [],
-      })
-    }
-
     return { nodes, edges }
-  }, [activeShares, exposure?.score, files, me, reads])
+  }, [activeShares, exposure?.score, files, me])
 
   const selectedNode =
     graph.nodes.find((n) => n.id === selectedId) ?? graph.nodes[0]

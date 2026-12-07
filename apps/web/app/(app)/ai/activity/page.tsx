@@ -80,10 +80,10 @@ export default function ActivityPage() {
       <main className="main">
         <PageHead
           title="Activity timeline"
-          sub="Immutable audit stream of uploads, scans, share links, AI reads, and security events."
-          cta="AI access log"
-          ctaIcon="sparkle"
-          ctaHref="/ai/log"
+          sub="Immutable audit stream of uploads, scans, share links, and security events."
+          cta="Exposure map"
+          ctaIcon="graph"
+          ctaHref="/ai/exposure"
           searchValue={search}
           onSearchChange={setSearch}
         />
