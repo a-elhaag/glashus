@@ -38,6 +38,7 @@ type DriveItem = {
   mod: string
   size?: string
   flag?: string
+  mime?: string
 }
 
 type MenuEntry =
@@ -248,6 +249,7 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
           visTone: vis.visTone,
           mod: formatShortDate(f.updatedAt),
           size: formatBytes(f.size),
+          mime: f.mime,
           flag:
             f.scanStatus === "blocked"
               ? "Blocked by virus scan"
@@ -578,7 +580,7 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
             expiryDays,
             maxDownloads: 5,
             requirePin: sharePin,
-            redacted: Boolean(fileItem.flag) && canRedact(fileItem.name),
+            redacted: Boolean(fileItem.flag) && canRedact(fileItem.name, fileItem.mime),
           },
         })
       )
