@@ -4,6 +4,7 @@ import { getApps, initializeApp } from "firebase-admin/app"
 import { getFirestore } from "firebase-admin/firestore"
 import { runTrashPurgeJob, type PurgeFirestore } from "./trash-purge.js"
 import { runVersionCleanupJob, type CleanupFirestore } from "./version-cleanup.js"
+import { serveDeliveryCleanup } from "./delivery-server.js"
 
 export {
   findExpiredTrashFiles,
@@ -61,6 +62,15 @@ async function main(): Promise<void> {
   const db = getFirestore()
   const storage = projectId ? new Storage({ projectId }) : new Storage()
   const bucket = storage.bucket(cleanBucket)
+
+  if (process.argv[2] === "delivery-cleanup") {
+    const deliveryBucket = process.env.GCS_DELIVERY_BUCKET
+    if (!deliveryBucket || deliveryBucket === cleanBucket || deliveryBucket === quarantineBucket) {
+      throw new Error("Delivery bucket must be distinct from persistent storage.")
+    }
+    serveDeliveryCleanup(storage.bucket(deliveryBucket), Number(process.env.PORT ?? 8080))
+    return
+  }
 
   const summary = await runVersionCleanupJob({
     db: db as unknown as CleanupFirestore,

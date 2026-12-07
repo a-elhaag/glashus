@@ -18,6 +18,7 @@
     "@hono/node-server": "^1.14.0",
     "@hono/zod-openapi": "^1.1.0",
     "@workspace/schema": "workspace:*",
+    "@workspace/crypto": "workspace:*",
     "firebase-admin": "^13.4.0",
     "google-auth-library": "^9.15.0",
     "hono": "^4.7.0",
