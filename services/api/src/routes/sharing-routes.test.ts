@@ -651,3 +651,41 @@ test("PII file masks findings, blocks original share when originalBlocked, and s
   assert.equal(nonTextRedacted.status, 400)
   assert.match(await errorMessage(nonTextRedacted), /text files/i)
 })
+
+test("incoming shares lists active specific_people shares for the caller's verified email", async () => {
+  seedCleanFile("f-inc", { name: "handoff.txt" })
+
+  const active = await createShare({
+    fileId: "f-inc",
+    audience: "specific_people",
+    recipientEmail: "Invited@Example.com",
+  })
+  assert.equal(active.status, 201)
+  const { share: activeShare } = (await active.json()) as { share: { id: string } }
+
+  const revoked = await createShare({
+    fileId: "f-inc",
+    audience: "specific_people",
+    recipientEmail: "invited@example.com",
+  })
+  assert.equal(revoked.status, 201)
+  const { share: revokedShare } = (await revoked.json()) as { share: { id: string } }
+  await req("DELETE", `/v1/shares/${revokedShare.id}`)
+
+  const other = await createShare({
+    fileId: "f-inc",
+    audience: "specific_people",
+    recipientEmail: "bob@example.com",
+  })
+  assert.equal(other.status, 201)
+
+  const invitedIncoming = await req("GET", "/v1/shares/incoming", {
+    token: "recipient-ok",
+  })
+  assert.equal(invitedIncoming.status, 200)
+  const body = (await invitedIncoming.json()) as { shares: Array<{ id: string }> }
+  assert.deepEqual(
+    body.shares.map((s) => s.id),
+    [activeShare.id]
+  )
+})

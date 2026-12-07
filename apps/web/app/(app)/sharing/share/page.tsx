@@ -132,6 +132,8 @@ function ShareBuilderInner() {
     shareId: string
     sharePath: string
     pin: string | null
+    recipientEmail: string | null
+    fileName: string
   } | null>(null)
   const [toast, setToast] = React.useState<string | null>(null)
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -180,6 +182,8 @@ function ShareBuilderInner() {
         shareId: res.share.id,
         sharePath: res.sharePath,
         pin: res.pin,
+        recipientEmail: res.share.recipientEmail,
+        fileName: res.share.fileName,
       })
       invalidate()
       notify("Protected share link created")
@@ -576,6 +580,14 @@ function ShareBuilderInner() {
                       variant="primary"
                       href={`/sharing/recipient?shareId=${encodeURIComponent(created.shareId)}`}
                     />
+                    {created.recipientEmail ? (
+                      <Button
+                        label="Email recipient"
+                        size="sm"
+                        icon="mail"
+                        href={`mailto:${encodeURIComponent(created.recipientEmail)}?subject=${encodeURIComponent(`Glashus: "${created.fileName}" was shared with you`)}&body=${encodeURIComponent(`You have been granted access to "${created.fileName}" on Glashus.\n\nOpen file: ${createdUrl}${created.pin ? "\n\nAsk me for the PIN to unlock it." : ""}`)}`}
+                      />
+                    ) : null}
                     <Button
                       label="View in Shared by me"
                       size="sm"

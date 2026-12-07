@@ -25,6 +25,7 @@ import {
   writeAuditEvent,
 } from "../core/audit.js"
 import { getAdminAuth, getAdminDb } from "../core/firebase.js"
+import { sendShareNotificationEmail } from "../core/mailer.js"
 import { isTextInspectable, maskAndRedactText } from "../core/scanner.js"
 import { toFileRecord, toShareRecord } from "../core/serializers.js"
 import {
@@ -56,6 +57,20 @@ const listSharesRoute = createRoute({
   responses: {
     200: {
       description: "Active and recent share links created by the user",
+      content: { "application/json": { schema: ShareListResponseSchema } },
+    },
+  },
+})
+
+const listIncomingSharesRoute = createRoute({
+  method: "get",
+  path: "/v1/shares/incoming",
+  tags: ["Sharing"],
+  security: [{ BearerAuth: [] }],
+  middleware: [requireAuth] as const,
+  responses: {
+    200: {
+      description: "Active shares addressed to the signed-in user's verified email",
       content: { "application/json": { schema: ShareListResponseSchema } },
     },
   },
@@ -227,6 +242,31 @@ export function registerSharingRoutes(app: ApiApp): void {
     return c.json({ shares }, 200)
   })
 
+  app.openapi(listIncomingSharesRoute, async (c) => {
+    const email = await verifiedCallerEmail(c.req.header("authorization"))
+    if (!email) {
+      return c.json({ shares: [] }, 200)
+    }
+    const db = getAdminDb()
+    const snap = await db
+      .collection("shares")
+      .where("recipientEmail", "==", email)
+      .get()
+
+    const nowMs = Date.now()
+    const shares = snap.docs
+      .map((doc) => toShareRecord(doc.id, doc.data()))
+      .filter(
+        (s) =>
+          s.revokedAt === null &&
+          s.audience === "specific_people" &&
+          (!s.expiresAt || new Date(s.expiresAt).getTime() > nowMs)
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+
+    return c.json({ shares }, 200)
+  })
+
   app.openapi(createShareRoute, async (c) => {
     const uid = c.get("uid")
     const body = c.req.valid("json")
@@ -283,8 +323,8 @@ export function registerSharingRoutes(app: ApiApp): void {
       ownerUid: uid,
       audience: body.audience,
       recipientEmail:
-        body.audience === "specific_people"
-          ? (body.recipientEmail ?? null)
+        body.audience === "specific_people" && body.recipientEmail
+          ? body.recipientEmail.trim().toLowerCase()
           : null,
       expiresAt,
       maxDownloads: body.maxDownloads,
@@ -306,11 +346,27 @@ export function registerSharingRoutes(app: ApiApp): void {
       target: shareRef.id,
     })
 
+    const sharePath = `/sharing/recipient?shareId=${shareRef.id}`
+    if (shareDoc.recipientEmail) {
+      void sendShareNotificationEmail({
+        to: shareDoc.recipientEmail,
+        fileName: shareDoc.fileName,
+        sharePath,
+        hasPin: shareDoc.hasPin,
+        expiresAt: shareDoc.expiresAt,
+      }).catch((err) => {
+        console.warn(
+          "Share email notification skipped",
+          err instanceof Error ? err.name : "UnknownError"
+        )
+      })
+    }
+
     return c.json(
       {
         share: toShareRecord(shareRef.id, shareDoc),
         pin,
-        sharePath: `/sharing/recipient?shareId=${shareRef.id}`,
+        sharePath,
       },
       201
     )

@@ -20,11 +20,12 @@ import {
 import {
   type ShareData,
   unwrapApi,
+  useIncomingShares,
   useInvalidateDrive,
   useShares,
 } from "@/lib/queries"
 
-type TabLabel = "All" | "Public" | "People" | "Expiring"
+type TabLabel = "All" | "Public" | "People" | "Expiring" | "Shared with me"
 
 function isExpiringSoon(share: ShareData): boolean {
   if (!share.expiresAt) return false
@@ -34,6 +35,7 @@ function isExpiringSoon(share: ShareData): boolean {
 
 export default function SharingPage() {
   const { data: shares = [], isLoading, error } = useShares()
+  const incomingQuery = useIncomingShares()
   const invalidate = useInvalidateDrive()
 
   const [tab, setTab] = React.useState<TabLabel>("All")
@@ -59,6 +61,11 @@ export default function SharingPage() {
     () => shares.filter((s) => !s.revokedAt),
     [shares]
   )
+  const incomingShares = React.useMemo(
+    () => (incomingQuery.data ?? []).filter((s) => !s.revokedAt),
+    [incomingQuery.data]
+  )
+  const isIncoming = tab === "Shared with me"
 
   const stats = React.useMemo(() => {
     const publicCount = activeShares.filter((s) => s.audience === "anyone").length
@@ -76,17 +83,20 @@ export default function SharingPage() {
 
   const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase()
-    return activeShares.filter((s) => {
-      if (tab === "Public" && s.audience !== "anyone") return false
-      if (tab === "People" && s.audience !== "specific_people") return false
-      if (tab === "Expiring" && !isExpiringSoon(s)) return false
+    const source = isIncoming ? incomingShares : activeShares
+    return source.filter((s) => {
+      if (!isIncoming) {
+        if (tab === "Public" && s.audience !== "anyone") return false
+        if (tab === "People" && s.audience !== "specific_people") return false
+        if (tab === "Expiring" && !isExpiringSoon(s)) return false
+      }
       if (q) {
         const hay = `${s.fileName} ${s.recipientEmail ?? ""}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
     })
-  }, [activeShares, search, tab])
+  }, [activeShares, incomingShares, isIncoming, search, tab])
 
   const copyShareLink = async (shareId: string, fileName: string) => {
     const url = `${window.location.origin}/sharing/recipient?shareId=${encodeURIComponent(shareId)}`
@@ -189,14 +199,15 @@ export default function SharingPage() {
         <section aria-label="Share links" className="col" style={{ gap: 12 }}>
           <div className="row wrap between" style={{ gap: 10 }}>
             <Seg
-              options="All|Public|People|Expiring"
+              options="All|Public|People|Expiring|Shared with me"
               value={tab}
               onChange={(val) => {
                 if (
                   val === "All" ||
                   val === "Public" ||
                   val === "People" ||
-                  val === "Expiring"
+                  val === "Expiring" ||
+                  val === "Shared with me"
                 ) {
                   setTab(val)
                 }
@@ -236,19 +247,22 @@ export default function SharingPage() {
                 <span style={{ textAlign: "right" }}>Actions</span>
               </div>
 
-              {isLoading ? (
+              {(isIncoming ? incomingQuery.isLoading : isLoading) ? (
                 <div className="col center muted" style={{ padding: "36px 20px" }}>
-                  <span className="sm">Loading active share links…</span>
+                  <span className="sm">
+                    {isIncoming ? "Loading files shared with you…" : "Loading active share links…"}
+                  </span>
                 </div>
-              ) : error ? (
+              ) : (isIncoming ? incomingQuery.error : error) ? (
                 <div
                   className="col center"
                   style={{ padding: "36px 20px", color: "var(--accent)" }}
                 >
                   <span className="sm">
-                    {error instanceof Error
-                      ? error.message
-                      : "Failed to load shares."}
+                    {(() => {
+                      const err = isIncoming ? incomingQuery.error : error
+                      return err instanceof Error ? err.message : "Failed to load shares."
+                    })()}
                   </span>
                 </div>
               ) : filtered.length === 0 ? (
@@ -256,18 +270,24 @@ export default function SharingPage() {
                   className="col center"
                   style={{ padding: "40px 20px", gap: 6 }}
                 >
-                  <span className="h2">No matching share links</span>
-                  <span className="sm muted">
-                    Create a share link from any clean file in your Drive.
+                  <span className="h2">
+                    {isIncoming ? "Nothing shared with you yet" : "No matching share links"}
                   </span>
-                  <div style={{ marginTop: 8 }}>
-                    <Button
-                      label="New share"
-                      variant="primary"
-                      size="sm"
-                      href="/sharing/share"
-                    />
-                  </div>
+                  <span className="sm muted">
+                    {isIncoming
+                      ? "Files shared with your verified account email will appear here."
+                      : "Create a share link from any clean file in your Drive."}
+                  </span>
+                  {!isIncoming ? (
+                    <div style={{ marginTop: 8 }}>
+                      <Button
+                        label="New share"
+                        variant="primary"
+                        size="sm"
+                        href="/sharing/share"
+                      />
+                    </div>
+                  ) : null}
                 </div>
               ) : (
                 filtered.map((s) => {
@@ -356,16 +376,18 @@ export default function SharingPage() {
                         <Button
                           label="Open"
                           size="sm"
-                          variant="ghost"
+                          variant={isIncoming ? "primary" : "ghost"}
                           href={`/sharing/recipient?shareId=${encodeURIComponent(s.id)}`}
                         />
-                        <Button
-                          label={pendingId === s.id ? "…" : "Revoke"}
-                          size="sm"
-                          variant="danger"
-                          disabled={pendingId === s.id}
-                          onClick={() => void revokeOne(s)}
-                        />
+                        {!isIncoming ? (
+                          <Button
+                            label={pendingId === s.id ? "…" : "Revoke"}
+                            size="sm"
+                            variant="danger"
+                            disabled={pendingId === s.id}
+                            onClick={() => void revokeOne(s)}
+                          />
+                        ) : null}
                       </div>
                     </div>
                   )

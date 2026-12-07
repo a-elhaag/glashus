@@ -324,156 +324,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/ai-safe-export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SafeExportRequest"];
-                };
-            };
-            responses: {
-                /** @description Tokenized copies with no private source metadata */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SafeExportResponse"];
-                    };
-                };
-                /** @description Invalid selection or restore text */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Unauthorized */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Source or export unavailable */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Inspection or storage unavailable */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/ai-safe-export/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["RestoreExportRequest"];
-                };
-            };
-            responses: {
-                /** @description Privately restored text using the owner's original files */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["RestoreExportResponse"];
-                    };
-                };
-                /** @description Invalid selection or restore text */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Unauthorized */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Source or export unavailable */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Inspection or storage unavailable */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/files/{id}/versions": {
         parameters: {
             query?: never;
@@ -1759,6 +1609,195 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Audit events for the authenticated user */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuditListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/canaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Canary bait files and trigger history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CanaryListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateCanaryRequest"];
+                };
+            };
+            responses: {
+                /** @description Canary created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Canary"];
+                    };
+                };
+                /** @description Folder not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/canaries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateCanaryRequest"];
+                };
+            };
+            responses: {
+                /** @description Canary updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Canary"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/v1/canaries/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Simulated test trigger logged */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CanaryTrigger"];
+                    };
+                };
+                /** @description Canary is paused */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/shares": {
         parameters: {
             query?: never;
@@ -1820,6 +1859,41 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shares/incoming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Active shares addressed to the signed-in user's verified email */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShareListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2006,381 +2080,6 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/audit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Audit events for the authenticated user */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AuditListResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/ai/log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description AI access log entries for the authenticated user */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AiLogListResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/canaries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Canary bait files and trigger history */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CanaryListResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CreateCanaryRequest"];
-                };
-            };
-            responses: {
-                /** @description Canary created */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Canary"];
-                    };
-                };
-                /** @description Folder not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/canaries/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["UpdateCanaryRequest"];
-                };
-            };
-            responses: {
-                /** @description Canary updated */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Canary"];
-                    };
-                };
-            };
-        };
-        trace?: never;
-    };
-    "/v1/canaries/{id}/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Simulated test trigger logged */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CanaryTrigger"];
-                    };
-                };
-                /** @description Canary is paused */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/ai/ask": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["AskFilesRequest"];
-                };
-            };
-            responses: {
-                /** @description Consent-gated grounded response across consented Drive files */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AskFilesResponse"];
-                    };
-                };
-                /** @description Sensitive-data inspection or Vertex AI unavailable */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/files/{id}/suggest-name": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SuggestFileNameRequest"];
-                };
-            };
-            responses: {
-                /** @description Consent-gated filename suggestions for the file */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SuggestFileNameResponse"];
-                    };
-                };
-                /** @description File not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Sensitive-data inspection or Vertex AI unavailable */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/cleanup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Explainable cleanup suggestions from actual file metadata, storage checksums and recent activity */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["CleanupResponse"];
-                    };
-                };
-                /** @description Unauthorized */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2607,25 +2306,6 @@ export interface components {
         };
         /** @enum {string} */
         ShareAudience: "anyone" | "specific_people";
-        SafeExportResponse: {
-            exportId: string;
-            documents: {
-                label: string;
-                text: string;
-            }[];
-            maskedCount: number;
-        };
-        SafeExportRequest: {
-            fileIds: string[];
-        };
-        RestoreExportResponse: {
-            text: string;
-            restoredCount: number;
-        };
-        RestoreExportRequest: {
-            exportId: string;
-            text: string;
-        };
         FileVersionListResponse: {
             versions: components["schemas"]["FileVersion"][];
         };
@@ -2750,55 +2430,6 @@ export interface components {
         };
         /** @enum {string} */
         SearchFileType: "pdf" | "image" | "video" | "audio" | "text" | "document";
-        ShareListResponse: {
-            shares: components["schemas"]["ShareRecord"][];
-        };
-        CreateShareResponse: {
-            share: components["schemas"]["ShareRecord"];
-            pin: string | null;
-            sharePath: string;
-        };
-        CreateShareRequest: {
-            fileId: string;
-            audience?: components["schemas"]["ShareAudience"];
-            /** Format: email */
-            recipientEmail?: string | null;
-            /** @default 7 */
-            expiryDays: number | null;
-            /** @default 5 */
-            maxDownloads: number | null;
-            /** @default true */
-            requirePin: boolean;
-            /** @default true */
-            redacted: boolean;
-        };
-        RevokePublicResponse: {
-            revokedCount: number;
-        };
-        PublicShareInfoResponse: {
-            id: string;
-            fileName: string;
-            fileMime: string;
-            fileSize: number;
-            ownerName: string;
-            redacted: boolean;
-            hasPin: boolean;
-            /** Format: date-time */
-            expiresAt: string | null;
-            downloadsRemaining: number | null;
-            expired: boolean;
-            revoked: boolean;
-            limitReached: boolean;
-        };
-        UnlockShareResponse: {
-            /** Format: uri */
-            downloadUrl: string;
-            expiresInSeconds: number;
-            downloadsRemaining: number | null;
-        };
-        UnlockShareRequest: {
-            pin?: string;
-        };
         AuditListResponse: {
             events: components["schemas"]["AuditEvent"][];
         };
@@ -2824,28 +2455,6 @@ export interface components {
         };
         /** @enum {string} */
         AuditCategory: "files" | "sharing" | "ai" | "security";
-        AiLogListResponse: {
-            reads: components["schemas"]["AiLogEntry"][];
-            weeklyReads: number;
-            totalMasked: number;
-        };
-        AiLogEntry: {
-            id: string;
-            fileId: string;
-            fileName: string;
-            /** @default Drive */
-            folderName: string;
-            /** @default ask */
-            consentMode: string;
-            /** @example ask_my_files */
-            purpose: string;
-            sentSummary: string;
-            maskedCount: number;
-            /** @example gemini-2.5-flash */
-            model: string;
-            /** Format: date-time */
-            time: string;
-        };
         CanaryListResponse: {
             canaries: components["schemas"]["Canary"][];
             history: components["schemas"]["CanaryTrigger"][];
@@ -2896,66 +2505,54 @@ export interface components {
             status?: "armed" | "paused";
             channel?: components["schemas"]["CanaryChannel"];
         };
-        AskFilesResponse: {
-            answer: string;
-            citations: components["schemas"]["AskCitation"][];
-            maskedCount: number;
-            ignoredCount: number;
-            consentBlocked: boolean;
-            consentMessage: string | null;
-            /** @default [] */
-            confirmationFolders: {
-                id: string;
-                name: string;
-            }[];
-            coverage?: {
-                eligibleFiles: number;
-                searchedFiles: number;
-            };
+        ShareListResponse: {
+            shares: components["schemas"]["ShareRecord"][];
         };
-        AskCitation: {
-            sourceNumber: number;
+        CreateShareResponse: {
+            share: components["schemas"]["ShareRecord"];
+            pin: string | null;
+            sharePath: string;
+        };
+        CreateShareRequest: {
             fileId: string;
-            fileName: string;
-            detail: string;
-            excerpt: string;
+            audience?: components["schemas"]["ShareAudience"];
+            /** Format: email */
+            recipientEmail?: string | null;
+            /** @default 7 */
+            expiryDays: number | null;
+            /** @default 5 */
+            maxDownloads: number | null;
+            /** @default true */
+            requirePin: boolean;
+            /** @default true */
+            redacted: boolean;
         };
-        AskFilesRequest: {
-            question: string;
-            /** @default null */
-            folderId: string | null;
-            /** @default [] */
-            confirmedFolderIds: string[];
+        RevokePublicResponse: {
+            revokedCount: number;
         };
-        SuggestFileNameResponse: {
-            suggestions: string[];
-            maskedCount: number;
-            consentBlocked: boolean;
-            consentMessage: string | null;
-            /** @default [] */
-            confirmationFolders: {
-                id: string;
-                name: string;
-            }[];
-        };
-        SuggestFileNameRequest: {
-            /** @default [] */
-            confirmedFolderIds: string[];
-        };
-        CleanupResponse: {
-            suggestions: components["schemas"]["CleanupSuggestion"][];
-            unverifiedCandidates: number;
-        };
-        CleanupSuggestion: {
+        PublicShareInfoResponse: {
             id: string;
-            /** @enum {string} */
-            kind: "duplicate" | "stale" | "blocked" | "never_expires";
-            title: string;
-            reason: string;
-            reclaimBytes: number;
-            actionLabel: string;
-            fileId: string | null;
-            shareId: string | null;
+            fileName: string;
+            fileMime: string;
+            fileSize: number;
+            ownerName: string;
+            redacted: boolean;
+            hasPin: boolean;
+            /** Format: date-time */
+            expiresAt: string | null;
+            downloadsRemaining: number | null;
+            expired: boolean;
+            revoked: boolean;
+            limitReached: boolean;
+        };
+        UnlockShareResponse: {
+            /** Format: uri */
+            downloadUrl: string;
+            expiresInSeconds: number;
+            downloadsRemaining: number | null;
+        };
+        UnlockShareRequest: {
+            pin?: string;
         };
     };
     responses: never;
