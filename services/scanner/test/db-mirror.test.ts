@@ -61,7 +61,7 @@ test("pull copies database files and drops superseded ones", async (t) => {
 
 test("pull from an empty mirror keeps the local files", async (t) => {
   const { store } = memoryStore({})
-  const directory = await directoryWith(t, { "main.cvd": "local" })
+  const directory = await directoryWith(t, { "main.cvd": "local","daily.cvd": "local", })
 
   assert.deepEqual(await pullDatabase(store, directory), [])
   assert.deepEqual(await readdir(directory), ["main.cvd"])
