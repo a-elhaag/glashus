@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import {
   Button,
   Chip,
@@ -25,6 +25,7 @@ import {
   unwrapApi,
   uploadFileToGlashus,
   useFiles,
+  useDriveSearch,
   useFolders,
   useInvalidateDrive,
 } from "@/lib/queries"
@@ -97,6 +98,19 @@ function hasTextSelectionOutsideItems(target: EventTarget | null): boolean {
 }
 
 export default function FolderPage() {
+  return (
+    <React.Suspense fallback={<div role="status">Loading folders…</div>}>
+      <FolderRoute />
+    </React.Suspense>
+  )
+}
+
+function FolderRoute() {
+  const initialFolderId = useSearchParams().get("folderId")
+  return <FolderInner key={initialFolderId ?? "root"} initialFolderId={initialFolderId} />
+}
+
+function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
   const router = useRouter()
   const foldersQuery = useFolders()
   const filesQuery = useFiles({ trashed: false })
@@ -111,7 +125,7 @@ export default function FolderPage() {
   const newFolderInputId = React.useId()
 
   const [currentFolderId, setCurrentFolderId] = React.useState<string | null>(
-    null
+    initialFolderId
   )
   const [view, setView] = React.useState<"list" | "grid">("list")
   const [selected, setSelected] = React.useState<string[]>([])
@@ -128,6 +142,8 @@ export default function FolderPage() {
   const [overId, setOverId] = React.useState<string | null>(null)
   const [extOpen, setExtOpen] = React.useState(false)
   const [search, setSearch] = React.useState("")
+  const searching = Boolean(search.trim())
+  const searchQuery = useDriveSearch(search, currentFolderId ?? "root")
   const [busy, setBusy] = React.useState(false)
   const [toastMsg, setToastMsg] = React.useState<string | null>(null)
 
@@ -187,7 +203,7 @@ export default function FolderPage() {
       }
     }
 
-    const folderItems: DriveItem[] = folders
+    const folderItems: DriveItem[] = (searching ? searchQuery.data?.folders ?? [] : folders)
       .filter((f) => f.parentId === currentFolderId)
       .map((f) => ({
         id: f.id,
@@ -201,7 +217,7 @@ export default function FolderPage() {
         mod: formatShortDate(f.updatedAt),
       }))
 
-    const fileItems: DriveItem[] = files
+    const fileItems: DriveItem[] = (searching ? searchQuery.data?.files ?? [] : files)
       .filter((f) => f.folderId === currentFolderId)
       .map((f) => {
         const vis = exposureToUi(f.exposure)
@@ -223,16 +239,11 @@ export default function FolderPage() {
       })
 
     return [...folderItems, ...fileItems]
-  }, [folders, files, currentFolderId])
+  }, [folders, files, currentFolderId, searching, searchQuery.data])
 
-  const visibleItems = React.useMemo(() => {
-    const query = search.trim().toLowerCase()
-    if (!query) return allItems
-    return allItems.filter((x) => {
-      const hay = `${x.name} ${x.flag ?? ""} ${x.vis}`.toLowerCase()
-      return hay.includes(query)
-    })
-  }, [allItems, search])
+  const visibleItems = allItems
+  const loading = searching ? searchQuery.loading : foldersQuery.isLoading || filesQuery.isLoading
+  const loadError = searching ? searchQuery.error : foldersQuery.error?.message ?? filesQuery.error?.message
 
   const selectedItems = React.useMemo(
     () => visibleItems.filter((x) => selected.includes(x.id)),
@@ -291,6 +302,7 @@ export default function FolderPage() {
 
   const openFolder = React.useCallback((folderId: string | null) => {
     setCurrentFolderId(folderId)
+    setSearch("")
     setSelected([])
     setAnchorId(null)
     setMenu(null)
@@ -942,7 +954,12 @@ export default function FolderPage() {
           ctaIcon="upload"
           ctaHref="/drive/upload"
           searchValue={search}
-          onSearchChange={setSearch}
+          onSearchChange={(value) => {
+            setSearch(value)
+            setSelected([])
+            setAnchorId(null)
+            setMenu(null)
+          }}
         />
 
         <div className="row wrap between">
@@ -1015,12 +1032,20 @@ export default function FolderPage() {
           </div>
         </div>
 
-        {foldersQuery.isLoading || filesQuery.isLoading ? (
+        {loading ? (
           <div className="glass col center muted" style={{ borderRadius: 20, padding: 40 }}>
-            Loading folders and files…
+            {searching ? "Searching this folder…" : "Loading folders and files…"}
           </div>
         ) : null}
 
+        {loadError ? (
+          <div role="alert" className="glass col center" style={{ borderRadius: 20, padding: 24, gap: 10 }}>
+            <span>{loadError}</span>
+          </div>
+        ) : null}
+        {searching && searchQuery.data && searchQuery.data.total > visibleItems.length ? (
+          <p className="sm muted" role="status">Showing {visibleItems.length} of {searchQuery.data.total} matches. Refine your search to see more.</p>
+        ) : null}
         {view === "list" && visibleItems.length > 0 ? (
           <div className="glass" style={{ overflowX: "auto", borderRadius: 20 }}>
             <div style={{ minWidth: 720 }}>
@@ -1211,7 +1236,7 @@ export default function FolderPage() {
           </div>
         ) : null}
 
-        {!foldersQuery.isLoading && !filesQuery.isLoading && visibleItems.length === 0 ? (
+        {!loading && !loadError && visibleItems.length === 0 ? (
           <div
             className="glass col center muted"
             style={{ borderRadius: 20, padding: 40, gap: 10 }}

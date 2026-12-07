@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Icon } from "@workspace/ui/components/glashus"
 import { exposureToUi, formatBytes } from "@/lib/format"
-import { useFiles } from "@/lib/queries"
+import { useDriveSearch, useFiles } from "@/lib/queries"
 
 interface PaletteItem {
   id: string
@@ -133,10 +133,12 @@ export default function PalettePage() {
   const itemRefs = React.useRef<Array<HTMLAnchorElement | null>>([])
 
   const normalizedQuery = query.trim().toLowerCase()
+  const search = useDriveSearch(query, undefined, 8)
+  const searching = Boolean(normalizedQuery)
 
   const allFileItems = React.useMemo<PaletteItem[]>(
     () =>
-      driveFiles.map((f) => {
+      (searching ? search.data?.files ?? [] : driveFiles).map((f) => {
         const vis = exposureToUi(f.exposure)
         return {
           id: `file-${f.id}`,
@@ -148,15 +150,21 @@ export default function PalettePage() {
           keywords: `${f.mime} ${f.exposure} ${f.scanStatus}`,
         }
       }),
-    [driveFiles]
+    [driveFiles, searching, search.data]
   )
 
   const files = React.useMemo(() => {
     if (!normalizedQuery) return allFileItems.slice(0, 5)
-    return allFileItems
-      .filter((item) => matchesQuery(item, normalizedQuery))
-      .slice(0, 8)
-  }, [allFileItems, normalizedQuery])
+    const folders: PaletteItem[] = (search.data?.folders ?? []).map((folder) => ({
+      id: `folder-${folder.id}`,
+      section: "Files",
+      icon: "folder",
+      label: folder.name,
+      meta: " · Folder",
+      href: `/drive/folders?folderId=${encodeURIComponent(folder.id)}`,
+    }))
+    return [...folders, ...allFileItems]
+  }, [allFileItems, normalizedQuery, search.data])
 
   const commands = React.useMemo(() => {
     if (!normalizedQuery) return COMMAND_ITEMS.slice(0, 4)
@@ -315,7 +323,7 @@ export default function PalettePage() {
         >
           {files.length > 0 ? (
             <>
-              <span className="navlabel">Files</span>
+              <span className="navlabel">Files and folders</span>
               {files.map((item, i) => {
                 const idx = i
                 const selected = idx === safeIndex
@@ -389,7 +397,16 @@ export default function PalettePage() {
             </>
           ) : null}
 
-          {files.length === 0 && commands.length === 0 && normalizedQuery ? (
+          {searching && search.loading ? (
+            <div role="status" className="sm muted" style={{ padding: "10px 12px 4px" }}>Searching files and folders…</div>
+          ) : null}
+          {searching && search.error ? (
+            <div role="alert" className="sm muted" style={{ padding: "10px 12px 4px" }}>{search.error}</div>
+          ) : null}
+          {searching && search.data && search.data.total > files.length ? (
+            <div role="status" className="sm muted" style={{ padding: "10px 12px 4px" }}>Showing {files.length} of {search.data.total} matches. Refine your search to see more.</div>
+          ) : null}
+          {files.length === 0 && commands.length === 0 && normalizedQuery && !search.loading && !search.error ? (
             <div className="sm muted" style={{ padding: "10px 12px 4px" }}>
               No matching files or commands for “{query.trim()}”.
             </div>
