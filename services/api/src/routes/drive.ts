@@ -1954,37 +1954,28 @@ export function registerDriveRoutes(app: ApiApp): void {
       })
     }
 
-    const { sample, contentType } = await readCleanSample(uid, id)
-    if (isTextInspectable(file.name, file.mime)) {
-      const { redactedText, maskedCount } = maskAndRedactText(
-        sample.toString("utf8")
-      )
-      await writeRedactedToClean(uid, id, redactedText, contentType)
-      await fileRef.set(
-        { hasRedactedCopy: true, updatedAt: new Date().toISOString() },
-        { merge: true }
-      )
-      await writeAuditEvent(db, uid, {
-        action: "file.redact",
-        category: "sharing",
-        title: `Created redacted copy for ${file.name}`,
-        detail: `${maskedCount} sensitive value(s) permanently masked`,
-        target: id,
-      })
-    } else {
-      await writeRedactedToClean(uid, id, sample, contentType)
-      await fileRef.set(
-        { hasRedactedCopy: true, updatedAt: new Date().toISOString() },
-        { merge: true }
-      )
-      await writeAuditEvent(db, uid, {
-        action: "file.redact",
-        category: "sharing",
-        title: `Prepared redacted share copy for ${file.name}`,
-        detail: "Clean snapshot staged for sharing",
-        target: id,
+    if (!isTextInspectable(file.name, file.mime)) {
+      throw new HTTPException(400, {
+        message: "Redaction works on text files only.",
       })
     }
+
+    const { sample, contentType } = await readCleanSample(uid, id)
+    const { redactedText, maskedCount } = maskAndRedactText(
+      sample.toString("utf8")
+    )
+    await writeRedactedToClean(uid, id, redactedText, contentType)
+    await fileRef.set(
+      { hasRedactedCopy: true, updatedAt: new Date().toISOString() },
+      { merge: true }
+    )
+    await writeAuditEvent(db, uid, {
+      action: "file.redact",
+      category: "sharing",
+      title: `Created redacted copy for ${file.name}`,
+      detail: `${maskedCount} sensitive value(s) permanently masked`,
+      target: id,
+    })
 
     const updatedSnap = await fileRef.get()
     return c.json(toFileRecord(id, updatedSnap.data()!), 200)

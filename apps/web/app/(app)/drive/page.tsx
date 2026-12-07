@@ -206,7 +206,7 @@ export default function DriveHomePage() {
                 />
                 Needs attention
               </span>
-              <Link href="/ai/activity" className="sm muted">
+              <Link href="/security/activity" className="sm muted">
                 View all
               </Link>
             </div>

@@ -290,13 +290,12 @@ export function registerSharingRoutes(app: ApiApp): void {
       })
     }
 
+    if (body.redacted && !isTextInspectable(file.name, file.mime)) {
+      throw new HTTPException(400, {
+        message: "Redaction works on text files only. Choose Original file.",
+      })
+    }
     if (body.redacted && !file.hasRedactedCopy) {
-      if (!isTextInspectable(file.name, file.mime)) {
-        throw new HTTPException(400, {
-          message:
-            "Redacted copies are only supported for text files. Share is blocked for this format.",
-        })
-      }
       const { sample, contentType } = await readCleanSample(uid, file.id)
       const payload = maskAndRedactText(sample.toString("utf8")).redactedText
       await writeRedactedToClean(uid, file.id, payload, contentType)

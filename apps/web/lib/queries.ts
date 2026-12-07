@@ -43,11 +43,17 @@ export function useExposure() {
   })
 }
 
+// ponytail: polling; Firestore listeners if read quota or 10 s lag hurts.
+// React Query pauses it while the tab is hidden.
+const LIVE_MS = 10_000
+
 export function useFolders() {
   const { user } = useAuth()
   return useQuery({
     queryKey: ["folders", user?.uid],
     enabled: Boolean(user),
+    refetchInterval: LIVE_MS,
+    refetchOnWindowFocus: true,
     queryFn: async () =>
       unwrapApi(await glashusApi.GET("/v1/folders")).folders,
   })
@@ -61,6 +67,16 @@ export function useFiles(options?: {
   return useQuery({
     queryKey: ["files", user?.uid, options?.folderId ?? "all", options?.trashed ?? false],
     enabled: Boolean(user),
+    // Faster while a fresh upload is being scanned.
+    refetchInterval: (query) =>
+      query.state.data?.some(
+        (f) =>
+          f.scanStatus === "quarantined" &&
+          Date.now() - Date.parse(f.updatedAt) < 10 * 60_000
+      )
+        ? 3_000
+        : LIVE_MS,
+    refetchOnWindowFocus: true,
     queryFn: async () =>
       unwrapApi(
         await glashusApi.GET("/v1/files", {

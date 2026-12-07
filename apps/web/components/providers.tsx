@@ -3,6 +3,7 @@
 import * as React from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { onAuthStateChanged, signOut, type User } from "firebase/auth"
+import { Motion } from "@/components/motion"
 import { ThemeProvider } from "@/components/theme-provider"
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase"
 
@@ -63,7 +64,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <AuthContext.Provider value={{ user, loading, signOutUser }}>
-          {children}
+          <Motion>{children}</Motion>
         </AuthContext.Provider>
       </QueryClientProvider>
     </ThemeProvider>
