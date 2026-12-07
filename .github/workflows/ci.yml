@@ -1,4 +1,4 @@
-name: CI
+name: CI/CD
 
 on:
   pull_request:
@@ -8,8 +8,7 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # A deploy on main must not be cut off by the next push.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   verify:
@@ -50,59 +49,78 @@ jobs:
         run: pnpm build
 
   deploy:
-    name: Deploy ${{ matrix.service }}
+    name: Deploy to Cloud Run & Cloud Functions
     needs: verify
-    # Skipped until scripts/setup-github-deploy.sh has been run once.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GCP_WIF_PROVIDER != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
-    strategy:
-      fail-fast: false
-      matrix:
-        service: [api, scanner, preview, web]
-    env:
-      PROJECT: glashus-dev
-      REGION: us-central1
-      DOCKERFILE: ${{ matrix.service == 'web' && 'apps/web/Dockerfile' || format('services/{0}/Dockerfile', matrix.service) }}
-      NEXT_PUBLIC_FIREBASE_API_KEY: ${{ vars.NEXT_PUBLIC_FIREBASE_API_KEY }}
-      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
-      NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
-      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ vars.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
-      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
-      NEXT_PUBLIC_FIREBASE_APP_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID }}
-      NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Sign in to Google Cloud
-        uses: google-github-actions/auth@v3
+      - name: Authenticate to Google Cloud (WIF)
+        uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: github-deployer@glashus-dev.iam.gserviceaccount.com
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
 
       - name: Setup gcloud
-        uses: google-github-actions/setup-gcloud@v3
+        uses: google-github-actions/setup-gcloud@v2
 
-      - name: Build and push image
-        run: |
-          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
-          IMAGE="$REGION-docker.pkg.dev/$PROJECT/glashus/${{ matrix.service }}"
-          ARGS=()
-          if [ "${{ matrix.service }}" = web ]; then
-            for name in $(compgen -e | grep '^NEXT_PUBLIC_'); do
-              ARGS+=(--build-arg "$name")
-            done
-          fi
-          docker build -f "$DOCKERFILE" "${ARGS[@]}" -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .
-          docker push --all-tags "$IMAGE"
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
 
-      # Only the image changes; settings and permissions stay as they are.
-      - name: Deploy to Cloud Run
+      - name: Build & deploy glashus-api
         run: |
-          gcloud run deploy "glashus-${{ matrix.service }}" \
-            --project "$PROJECT" --region "$REGION" \
-            --image "$REGION-docker.pkg.dev/$PROJECT/glashus/${{ matrix.service }}:$GITHUB_SHA"
+          docker build -f services/api/Dockerfile \
+            -t us-central1-docker.pkg.dev/glashus-dev/glashus/api:latest .
+          docker push us-central1-docker.pkg.dev/glashus-dev/glashus/api:latest
+          gcloud run deploy glashus-api \
+            --project=glashus-dev \
+            --region=us-central1 \
+            --image=us-central1-docker.pkg.dev/glashus-dev/glashus/api:latest \
+            --service-account=glashus-api@glashus-dev.iam.gserviceaccount.com \
+            --quiet
+
+      - name: Build & deploy glashus-web
+        run: |
+          docker build -f apps/web/Dockerfile \
+            --build-arg NEXT_PUBLIC_FIREBASE_API_KEY="${{ vars.NEXT_PUBLIC_FIREBASE_API_KEY }}" \
+            --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="${{ vars.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}" \
+            --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID="${{ vars.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}" \
+            --build-arg NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET="${{ vars.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}" \
+            --build-arg NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID="${{ vars.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}" \
+            --build-arg NEXT_PUBLIC_FIREBASE_APP_ID="${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID }}" \
+            --build-arg NEXT_PUBLIC_API_URL="${{ vars.NEXT_PUBLIC_API_URL }}" \
+            -t us-central1-docker.pkg.dev/glashus-dev/glashus/web:latest .
+          docker push us-central1-docker.pkg.dev/glashus-dev/glashus/web:latest
+          gcloud run deploy glashus-web \
+            --project=glashus-dev \
+            --region=us-central1 \
+            --image=us-central1-docker.pkg.dev/glashus-dev/glashus/web:latest \
+            --allow-unauthenticated \
+            --memory=512Mi \
+            --cpu=1 \
+            --min-instances=0 \
+            --max-instances=5 \
+            --quiet
+
+      - name: Deploy delivery-cleanup Cloud Function
+        run: |
+          gcloud functions deploy delivery-cleanup \
+            --project=glashus-dev \
+            --gen2 \
+            --runtime=nodejs22 \
+            --region=us-central1 \
+            --source=services/functions \
+            --entry-point=deliveryCleanup \
+            --trigger-http \
+            --no-allow-unauthenticated \
+            --service-account=glashus-delivery-cleanup@glashus-dev.iam.gserviceaccount.com \
+            --memory=256Mi \
+            --max-instances=3 \
+            --set-env-vars="GCP_PROJECT_ID=glashus-dev,GCS_DELIVERY_BUCKET=glashus-dev-delivery,GCS_CLEAN_BUCKET=glashus-dev-clean,GCS_QUARANTINE_BUCKET=glashus-dev-quarantine" \
+            --quiet
