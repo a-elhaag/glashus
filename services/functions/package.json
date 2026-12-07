@@ -1,0 +1,26 @@
+{
+  "name": "@workspace/functions",
+  "version": "0.0.1",
+  "type": "module",
+  "private": true,
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "gcp-build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "@google-cloud/functions-framework": "^3.4.5",
+    "@google-cloud/storage": "^7.16.0",
+    "nodemailer": "^10.6.4"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
+    "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

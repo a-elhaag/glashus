@@ -79,12 +79,12 @@ Provisioned in `us-central1`:
 - **Live Public URL (`glashus-web`):** `https://glashus-web-311338441224.us-central1.run.app`
 - **API URL (`glashus-api`):** `https://glashus-api-311338441224.us-central1.run.app`
 - **Infrastructure (`infra/`):** Provision buckets, Firestore, KMS, IAM, and Artifact Registry with Terraform (`cd infra && terraform init && terraform apply`).
-- **Cloud Run Services (`us-central1`, `glashus-dev`):**
-  1. `glashus-preview` (`services/preview/Dockerfile`, private, `roles/run.invoker` for `glashus-api`)
-  2. `glashus-scanner` (`services/scanner/Dockerfile`, `--args=serve`, wired to Eventarc trigger `glashus-scanner-quarantine` on `glashus-dev-quarantine`)
-  3. `glashus-delivery-cleanup` (`services/jobs/Dockerfile`, `--command=node --args=dist/index.js,delivery-cleanup`, invoked by Cloud Tasks queue `delivery-cleanup`)
-  4. `glashus-api` (`services/api/Dockerfile` via `services/api/cloudbuild.yaml`)
-  5. `glashus-web` (`apps/web/Dockerfile` with `NEXT_PUBLIC_*` build args, `--allow-unauthenticated`)
+- **Cloud Run & Cloud Functions (`us-central1`, `glashus-dev`):**
+  1. `glashus-preview` (`services/preview/Dockerfile`, Cloud Run, private, `roles/run.invoker` for `glashus-api`)
+  2. `glashus-scanner` (`services/scanner/Dockerfile`, Cloud Run `--args=serve`, wired to Eventarc trigger `glashus-scanner-quarantine` on `glashus-dev-quarantine`)
+  3. `delivery-cleanup` (`services/functions`, **Cloud Function 2nd gen** `--entry-point=deliveryCleanup`, invoked by Cloud Tasks queue `delivery-cleanup`)
+  4. `glashus-api` (`services/api/Dockerfile` via `services/api/cloudbuild.yaml`, Cloud Run)
+  5. `glashus-web` (`apps/web/Dockerfile` with `NEXT_PUBLIC_*` build args, Cloud Run `--allow-unauthenticated`)
 
 ### Automatic deployment
 
