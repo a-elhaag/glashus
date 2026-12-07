@@ -12,6 +12,7 @@ import {
   PageHead,
   Seg,
 } from "@workspace/ui/components/glashus"
+import { PdfView } from "@/components/pdf-view"
 import { glashusApi } from "@/lib/api"
 import { extractExt, formatBytes, formatShortDate } from "@/lib/format"
 import {
@@ -127,17 +128,16 @@ function ViewerInner() {
   const [zoom, setZoom] = React.useState(100)
   const [rotation, setRotation] = React.useState(0)
   const [showDetails, setShowDetails] = React.useState(true)
+  // Fills the app window with the file. Not the browser's full screen mode.
   const [fullScreen, setFullScreen] = React.useState(false)
-  const rootRef = React.useRef<HTMLElement>(null)
   React.useEffect(() => {
-    const sync = () => setFullScreen(document.fullscreenElement !== null)
-    document.addEventListener("fullscreenchange", sync)
-    return () => document.removeEventListener("fullscreenchange", sync)
-  }, [])
-  const toggleFullScreen = () =>
-    void (document.fullscreenElement
-      ? document.exitFullscreen()
-      : rootRef.current?.requestFullscreen())
+    if (!fullScreen) return
+    const leave = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullScreen(false)
+    }
+    window.addEventListener("keydown", leave)
+    return () => window.removeEventListener("keydown", leave)
+  }, [fullScreen])
 
   const [inlineUrl, setInlineUrl] = React.useState<string | null>(null)
   const [urlLoading, setUrlLoading] = React.useState(false)
@@ -409,8 +409,73 @@ function ViewerInner() {
   const kind = !file ? "other" : isOfficePdf ? "pdf" : detectPreviewKind(file)
   const activeFindings = findings.filter((f) => !f.safe)
 
+  const viewTools = (
+    <>
+      {kind === "image" || kind === "pdf" ? (
+        <>
+          <Button
+            label="Zoom out"
+            variant="ghost"
+            size="sm"
+            icon="zoomOut"
+            iconOnly
+            disabled={zoom <= 40}
+            onClick={() => setZoom((z) => Math.max(40, z - 20))}
+          />
+          <Button
+            label={`${zoom}%`}
+            aria-label="Reset zoom"
+            variant="ghost"
+            size="sm"
+            className="viewer-count"
+            onClick={() => setZoom(100)}
+          />
+          <Button
+            label="Zoom in"
+            variant="ghost"
+            size="sm"
+            icon="zoomIn"
+            iconOnly
+            disabled={zoom >= 300}
+            onClick={() => setZoom((z) => Math.min(300, z + 20))}
+          />
+          <span className="viewer-sep" />
+        </>
+      ) : null}
+      {kind === "image" ? (
+        <Button
+          label="Rotate"
+          variant="ghost"
+          size="sm"
+          icon="rotate"
+          iconOnly
+          onClick={() => setRotation((r) => (r + 90) % 360)}
+        />
+      ) : null}
+      {kind === "pdf" && inlineUrl ? (
+        <Button
+          label="Open in new tab"
+          variant="ghost"
+          size="sm"
+          icon="external"
+          iconOnly
+          href={inlineUrl}
+        />
+      ) : null}
+      <Button
+        label={fullScreen ? "Exit full screen (Esc)" : "Full screen"}
+        title={fullScreen ? "Exit full screen (Esc)" : "Full screen"}
+        variant="ghost"
+        size="sm"
+        icon={fullScreen ? "x" : "maximize"}
+        iconOnly
+        onClick={() => setFullScreen((v) => !v)}
+      />
+    </>
+  )
+
   return (
-    <main ref={rootRef} className="viewer">
+    <main className={fullScreen ? "viewer full" : "viewer"}>
       <header className="viewer-bar row wrap between">
         <div
           className="row"
@@ -459,48 +524,6 @@ function ViewerInner() {
 
         {file ? (
           <div className="row wrap" style={{ gap: 6 }}>
-            {kind === "image" ? (
-              <>
-                <Button
-                  label="Zoom out"
-                  variant="ghost"
-                  icon="zoomOut"
-                  iconOnly
-                  size="md"
-                  onClick={() => setZoom((z) => Math.max(40, z - 20))}
-                />
-                <span
-                  className="sm m"
-                  style={{ width: 42, textAlign: "center" }}
-                >
-                  {zoom}%
-                </span>
-                <Button
-                  label="Zoom in"
-                  variant="ghost"
-                  icon="zoomIn"
-                  iconOnly
-                  size="md"
-                  onClick={() => setZoom((z) => Math.min(200, z + 20))}
-                />
-                <Button
-                  label="Rotate"
-                  variant="ghost"
-                  icon="rotate"
-                  iconOnly
-                  size="md"
-                  onClick={() => setRotation((r) => (r + 90) % 360)}
-                />
-              </>
-            ) : null}
-            <Button
-              label={fullScreen ? "Exit full screen" : "Full screen"}
-              variant="ghost"
-              icon="maximize"
-              iconOnly
-              size="md"
-              onClick={toggleFullScreen}
-            />
             <Button
               label="Details"
               variant="ghost"
@@ -628,33 +651,12 @@ function ViewerInner() {
                 />
               </div>
             ) : kind === "pdf" ? (
-              <div
-                className="col"
-                style={{ width: "100%", height: "100%", gap: 10 }}
-              >
-                <div className="row between" style={{ padding: "0 4px" }}>
-                  <Chip label="PDF · 60 s signed stream" tone="neutral" />
-                  <Button
-                    label="Open in new tab"
-                    variant="ghost"
-                    size="sm"
-                    icon="external"
-                    href={inlineUrl}
-                  />
-                </div>
-                <iframe
-                  src={`${inlineUrl}#toolbar=0&navpanes=0&view=FitH`}
-                  title={file.name}
-                  style={{
-                    width: "100%",
-                    flex: 1,
-                    minHeight: 0,
-                    border: "1px solid var(--line)",
-                    borderRadius: 8,
-                    background: "#fff",
-                  }}
-                />
-              </div>
+              <PdfView
+                url={inlineUrl}
+                zoom={zoom}
+                wide={fullScreen}
+                tools={viewTools}
+              />
             ) : kind === "video" ? (
               <video
                 controls
@@ -757,9 +759,12 @@ function ViewerInner() {
                 />
               </div>
             )}
+            {file && inlineUrl && !urlLoading && kind !== "pdf" ? (
+              <div className="viewer-tools glass-menu">{viewTools}</div>
+            ) : null}
           </section>
 
-          {showDetails && file ? (
+          {showDetails && file && !fullScreen ? (
             <aside className="viewer-side col" aria-label="Details">
               <Seg
                 options="Details|Access|Versions"
@@ -824,12 +829,6 @@ function ViewerInner() {
                       variant="primary"
                       icon="share"
                       href={`/sharing/share?fileId=${encodeURIComponent(file.id)}`}
-                    />
-                    <Button
-                      label="Open scan report"
-                      variant="secondary"
-                      icon="shield"
-                      href={`/sharing/scan?fileId=${encodeURIComponent(file.id)}`}
                     />
                     <Button
                       label={

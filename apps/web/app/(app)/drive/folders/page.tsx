@@ -14,16 +14,12 @@ import {
   Switch,
 } from "@workspace/ui/components/glashus"
 import { AppSidebar } from "@/components/app-sidebar"
+import { useUploader } from "@/components/use-uploader"
+import { rememberPin } from "@/lib/pins"
 import { glashusApi } from "@/lib/api"
-import {
-  exposureToUi,
-  extractExt,
-  formatBytes,
-  formatShortDate,
-} from "@/lib/format"
+import { canRedact, exposureToUi, extractExt, formatBytes, formatShortDate } from "@/lib/format"
 import {
   unwrapApi,
-  uploadFileToGlashus,
   useFiles,
   useDriveSearch,
   useFolders,
@@ -98,6 +94,22 @@ function hasTextSelectionOutsideItems(target: EventTarget | null): boolean {
   return text.trim().length > 0
 }
 
+const TRASH_TARGET = 'a[href="/drive/trash"], .trash-drop'
+
+function setDragIcon(transfer: DataTransfer, folder: boolean, count: number, name: string) {
+  const ghost = document.createElement("div")
+  ghost.className = "drag-ghost"
+  // Fixed markup only; the file name goes in as text.
+  ghost.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="${
+    folder ? "M3 6h6l2 2h10v11H3z" : "M6 3h8l4 4v14H6zM14 3v4h4"
+  }"/></svg><span></span>`
+  ghost.lastElementChild!.textContent = count > 1 ? `${count} items` : name
+  document.body.appendChild(ghost)
+  transfer.setDragImage(ghost, 16, 16)
+  // The browser has copied it by the next tick.
+  setTimeout(() => ghost.remove(), 0)
+}
+
 export default function FolderPage() {
   return (
     <React.Suspense fallback={<div role="status">Loading folders…</div>}>
@@ -149,9 +161,7 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
   const searching = Boolean(search.trim())
   const searchQuery = useDriveSearch(search, currentFolderId ?? "root")
   const [busy, setBusy] = React.useState(false)
-  const [uploads, setUploads] = React.useState<
-    { key: string; name: string; percent: number; state: string }[]
-  >([])
+  const { upload, panel: uploadPanel } = useUploader()
   const [toastMsg, setToastMsg] = React.useState<string | null>(null)
 
   React.useEffect(() => {
@@ -219,7 +229,7 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
         count: childCounts.get(f.id) ?? 0,
         ext: "DIR",
         tone: f.vault ? 2 : 0,
-        vis: f.vault ? "Vault" : f.aiConsent === "allow" ? "AI Allow" : "Private",
+        vis: f.vault ? "Vault" : "Private",
         visTone: f.vault ? "accent" : "clear",
         mod: formatShortDate(f.updatedAt),
       }))
@@ -568,10 +578,11 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
             expiryDays,
             maxDownloads: 5,
             requirePin: sharePin,
-            redacted: Boolean(fileItem.flag),
+            redacted: Boolean(fileItem.flag) && canRedact(fileItem.name),
           },
         })
       )
+      rememberPin(created.share.id, created.pin)
       setShareOpen(false)
       invalidateDrive()
       const fullUrl = `${window.location.origin}${created.sharePath}`
@@ -597,56 +608,14 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
       const dropped = Array.from(fileList)
       if (dropped.length === 0) return
       say(`Uploading ${dropped.length} file(s) to quarantine…`)
-      let cleanCount = 0
-      let blockedCount = 0
-      const batch = dropped.map((file) => ({
-        file,
-        key: crypto.randomUUID(),
-      }))
-      const update = (key: string, percent: number, state: string) =>
-        setUploads((list) =>
-          list.map((u) => (u.key === key ? { ...u, percent, state } : u))
-        )
-      setUploads((list) => [
-        ...list,
-        ...batch.map(({ file, key }) => ({
-          key,
-          name: file.name,
-          percent: 0,
-          state: "Waiting",
-        })),
-      ])
-      for (const { file, key } of batch) {
-        try {
-          const res = await uploadFileToGlashus(file, currentFolderId, {
-            onProgress: (percent) => update(key, percent, "Uploading"),
-            onStage: (stage) => {
-              if (stage !== "scanning") return
-              update(key, 100, "Scanning")
-              invalidateDrive()
-            },
-          })
-          if (res.blockedReason) blockedCount += 1
-          else cleanCount += 1
-          update(key, 100, res.blockedReason ? "Blocked" : "Done")
-        } catch {
-          blockedCount += 1
-          update(key, 100, "Failed")
-        }
-      }
-      invalidateDrive()
-      const keys = new Set(batch.map((item) => item.key))
-      setTimeout(
-        () => setUploads((list) => list.filter((u) => !keys.has(u.key))),
-        6000
-      )
+      const { clean, blocked } = await upload(dropped, currentFolderId)
       say(
-        blockedCount > 0
-          ? `Uploaded ${cleanCount} clean · ${blockedCount} blocked`
-          : `${cleanCount} file(s) scanned and ready`
+        blocked > 0
+          ? `Uploaded ${clean} clean · ${blocked} blocked`
+          : `${clean} file(s) scanned and ready`
       )
     },
-    [currentFolderId, invalidateDrive, say]
+    [currentFolderId, upload, say]
   )
 
   const handleItemClick = React.useCallback(
@@ -944,13 +913,6 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
           kbd: "M",
           onSelect: openMoveModal,
         },
-        {
-          kind: "link",
-          id: "scan",
-          label: "Scan report",
-          icon: "shield",
-          href: `/sharing/scan?fileId=${encodeURIComponent(singleSelected.id)}`,
-        },
         { kind: "sep", id: "sep2" },
         {
           kind: "btn",
@@ -1089,7 +1051,17 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
         const point = computeMenuPoint(e.clientX, e.clientY)
         setMenu({ x: point.x, y: point.y, kind: "bg" })
       }}
+      data-over-trash={overId === "trash" || undefined}
       onDragOver={(e) => {
+        if (dragId) {
+          if (e.target instanceof Element && e.target.closest(TRASH_TARGET)) {
+            e.preventDefault()
+            if (overId !== "trash") setOverId("trash")
+          } else if (overId === "trash") {
+            setOverId(null)
+          }
+          return
+        }
         const types = e.dataTransfer?.types
         if (types && Array.from(types).includes("Files")) {
           e.preventDefault()
@@ -1105,6 +1077,14 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
         }
       }}
       onDrop={(e) => {
+        if (dragId && e.target instanceof Element && e.target.closest(TRASH_TARGET)) {
+          e.preventDefault()
+          const sourceIds = selected.includes(dragId) ? selected : [dragId]
+          setDragId(null)
+          setOverId(null)
+          void trashItems(sourceIds)
+          return
+        }
         if (extOpen && e.dataTransfer?.files?.length) {
           e.preventDefault()
           setExtOpen(false)
@@ -1342,6 +1322,12 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
                       try {
                         e.dataTransfer.setData("text/plain", it.id)
                         e.dataTransfer.effectAllowed = "move"
+                        setDragIcon(
+                          e.dataTransfer,
+                          it.folder,
+                          selected.includes(it.id) ? selected.length : 1,
+                          it.name
+                        )
                       } catch {
                         // ignore
                       }
@@ -1485,6 +1471,12 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
                     try {
                       e.dataTransfer.setData("text/plain", it.id)
                       e.dataTransfer.effectAllowed = "move"
+                      setDragIcon(
+                        e.dataTransfer,
+                        it.folder,
+                        selected.includes(it.id) ? selected.length : 1,
+                        it.name
+                      )
                     } catch {
                       // ignore
                     }
@@ -1576,22 +1568,12 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
           </div>
         ) : null}
 
-        {uploads.length > 0 ? (
-          <div className="uploads glass-menu col" role="status" aria-live="polite">
-            <span className="sm m">Uploads</span>
-            {uploads.map((u) => (
-              <div key={u.key} className="col" style={{ gap: 4 }}>
-                <div className="row between xs">
-                  <span className="ell">{u.name}</span>
-                  <span className="muted">
-                    {u.state === "Uploading" ? `${u.percent}%` : u.state}
-                  </span>
-                </div>
-                <div className={`bar acc${u.state === "Scanning" ? " busy" : ""}`}>
-                  <i style={{ width: `${u.percent}%` }} />
-                </div>
-              </div>
-            ))}
+        {uploadPanel}
+
+        {dragId ? (
+          <div className="trash-drop">
+            <Icon glyph="trash" size={22} />
+            Drop here to move to Trash
           </div>
         ) : null}
       </main>
@@ -1689,7 +1671,6 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
               placeholder="Untitled folder"
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
-              note="Created with AI consent Off by default."
             />
 
             <div className="row between">
@@ -1945,8 +1926,8 @@ function FolderInner({ initialFolderId }: { initialFolderId: string | null }) {
                   <Icon glyph="warn" size={16} />
                 </span>
                 <span className="sm">
-                  <span className="b">Sensitive findings detected.</span> A
-                  redacted copy will be shared.
+                  <span className="b">Sensitive findings detected.</span> Text
+                  files are shared with them hidden; other files as they are.
                 </span>
               </div>
             ) : null}

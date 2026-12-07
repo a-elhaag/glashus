@@ -18,7 +18,7 @@ import {
   useInvalidateDrive,
 } from "@/lib/queries"
 
-type StepNumber = 1 | 2 | 3
+type StepNumber = 1 | 2
 type CompleteResult = components["schemas"]["CompleteUploadResponse"]
 
 const STEP_COPY: Record<StepNumber, { title: string; sub: string }> = {
@@ -27,32 +27,10 @@ const STEP_COPY: Record<StepNumber, { title: string; sub: string }> = {
     sub: "Anything works. We scan it in quarantine before it lands in your drive.",
   },
   2: {
-    title: "Choose how AI may help",
-    sub: "You can change this per folder later. AI never reads without your say.",
-  },
-  3: {
     title: "Your first scan result",
     sub: "This is what Glashus checked on your upload.",
   },
 }
-
-const AI_MODES = [
-  {
-    value: "off" as const,
-    label: "Off",
-    sub: "No AI reads your files.",
-  },
-  {
-    value: "ask" as const,
-    label: "Ask each time",
-    sub: "You approve every AI read. Recommended.",
-  },
-  {
-    value: "allow" as const,
-    label: "Allowed folders only",
-    sub: "AI reads folders you pick, with redaction on.",
-  },
-] as const
 
 export default function OnboardingPage() {
   const router = useRouter()
@@ -60,12 +38,10 @@ export default function OnboardingPage() {
   const invalidateDrive = useInvalidateDrive()
 
   const [step, setStep] = React.useState<StepNumber>(1)
-  const [aiMode, setAiMode] = React.useState<"off" | "ask" | "allow">("off")
   const [uploading, setUploading] = React.useState(false)
   const [uploadProgress, setUploadProgress] = React.useState(0)
   const [scanResult, setScanResult] = React.useState<CompleteResult | null>(null)
   const [error, setError] = React.useState<string | null>(null)
-  const [savingMode, setSavingMode] = React.useState(false)
   const [dragOver, setDragOver] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
@@ -98,27 +74,10 @@ export default function OnboardingPage() {
     setStep((prev) => (prev > 1 ? ((prev - 1) as StepNumber) : prev))
   }
 
-  const handleNext = async () => {
+  const handleNext = () => {
     setError(null)
     if (step === 1) {
       setStep(2)
-      return
-    }
-    if (step === 2) {
-      setSavingMode(true)
-      try {
-        unwrapApi(
-          await glashusApi.PATCH("/v1/me", {
-            body: { aiMode },
-          })
-        )
-        invalidateDrive()
-        setStep(3)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to save AI preference.")
-      } finally {
-        setSavingMode(false)
-      }
       return
     }
     router.push("/drive")
@@ -146,7 +105,7 @@ export default function OnboardingPage() {
         }}
       >
         <div className="row" style={{ gap: 8 }}>
-          {([1, 2, 3] as const).map((n) => (
+          {([1, 2] as const).map((n) => (
             <div key={n} className={`bar grow${n <= step ? " acc" : ""}`}>
               <i style={{ width: "100%" }} />
             </div>
@@ -154,7 +113,7 @@ export default function OnboardingPage() {
         </div>
 
         <div className="col" style={{ gap: 6 }}>
-          <span className="xs b muted">Step {step} of 3</span>
+          <span className="xs b muted">Step {step} of 2</span>
           <h1 className="h1">{currentStep.title}</h1>
           <p className="p muted" style={{ margin: 0 }}>
             {currentStep.sub}
@@ -232,44 +191,6 @@ export default function OnboardingPage() {
         ) : null}
 
         {step === 2 ? (
-          <div className="col" style={{ gap: 10 }}>
-            {AI_MODES.map((item) => {
-              const selected = aiMode === item.value
-              return (
-                <button
-                  key={item.value}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setAiMode(item.value)}
-                  className="glass-soft row"
-                  style={{
-                    textAlign: "left",
-                    gap: 14,
-                    padding: 16,
-                    borderRadius: 16,
-                    cursor: "pointer",
-                    color: "var(--ink)",
-                    width: "100%",
-                    border: `1.5px solid ${selected ? "var(--accent)" : "rgba(255,255,255,0.6)"}`,
-                  }}
-                >
-                  <div className="grow col" style={{ gap: 3 }}>
-                    <span className="m">{item.label}</span>
-                    <span className="sm muted">{item.sub}</span>
-                  </div>
-                  <span
-                    className="chip chip-accent"
-                    style={{ visibility: selected ? "visible" : "hidden" }}
-                  >
-                    Selected
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        ) : null}
-
-        {step === 3 ? (
           scanResult ? (
             <div className="col" style={{ gap: 12 }}>
               <div
@@ -337,7 +258,7 @@ export default function OnboardingPage() {
             >
               <span className="m">You are ready to go</span>
               <span className="sm muted">
-                AI preference saved ({aiMode}). Upload any file anytime from Drive.
+                Upload any file anytime from Drive.
               </span>
             </div>
           )
@@ -364,17 +285,11 @@ export default function OnboardingPage() {
               />
             ) : null}
             <Button
-              label={
-                savingMode
-                  ? "Saving…"
-                  : step === 3
-                    ? "Open my drive"
-                    : "Continue"
-              }
+              label={step === 2 ? "Open my drive" : "Continue"}
               variant="primary"
               size="md"
-              disabled={uploading || savingMode}
-              onClick={() => void handleNext()}
+              disabled={uploading}
+              onClick={handleNext}
             />
           </div>
         </div>

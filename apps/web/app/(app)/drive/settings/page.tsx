@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
 import {
   Button,
   Field,
@@ -23,32 +22,12 @@ import {
   useMe,
 } from "@/lib/queries"
 
-type SettingsSectionId =
-  | "account"
-  | "notifications"
-  | "security"
-  | "data"
-
-const NAV_ITEMS: Array<{
-  id: SettingsSectionId
-  label: string
-  icon: string
-}> = [
-  { id: "account", label: "Account", icon: "user" },
-  { id: "notifications", label: "Notifications", icon: "bell" },
-  { id: "security", label: "Security", icon: "shield" },
-  { id: "data", label: "Data and export", icon: "download" },
-]
-
 export default function SettingsPage() {
-  const router = useRouter()
   const { signOutUser } = useAuth()
   const meQuery = useMe()
   const invalidateDrive = useInvalidateDrive()
 
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [activeNav, setActiveNav] =
-    React.useState<SettingsSectionId>("account")
   const [search, setSearch] = React.useState("")
 
   const [displayName, setDisplayName] = React.useState("")
@@ -204,7 +183,7 @@ export default function SettingsPage() {
       <main className="main">
         <PageHead
           title="Settings"
-          sub="Account, AI consent, quotas and your data"
+          sub="Account, quotas and your data"
           cta="none"
           ctaIcon="upload"
           searchValue={search}
@@ -212,31 +191,6 @@ export default function SettingsPage() {
         />
 
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-          <nav
-            className="glass col"
-            style={{
-              flex: "0 0 220px",
-              borderRadius: 20,
-              padding: 10,
-              gap: 2,
-              alignSelf: "flex-start",
-            }}
-            aria-label="Settings"
-          >
-            {NAV_ITEMS.map((item) => (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                className={`nav${activeNav === item.id ? " on" : ""}`}
-                aria-current={activeNav === item.id ? "location" : undefined}
-                onClick={() => setActiveNav(item.id)}
-              >
-                <Icon glyph={item.icon} size={16} />
-                <span>{item.label}</span>
-              </a>
-            ))}
-          </nav>
-
           <div
             className="col"
             style={{ flex: "1 1 560px", minWidth: 0, gap: 16 }}
@@ -535,10 +489,7 @@ export default function SettingsPage() {
                     variant="danger"
                     size="md"
                     icon="logout"
-                    onClick={async () => {
-                      await signOutUser()
-                      router.replace("/auth")
-                    }}
+                    onClick={() => void signOutUser()}
                   />
                 </div>
               </section>

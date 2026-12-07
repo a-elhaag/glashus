@@ -15,6 +15,7 @@ node_modules
 coverage
 
 # next.js
+apps/web/public/pdfjs/
 .next/
 out/
 

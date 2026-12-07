@@ -69,3 +69,11 @@ export function exposureToUi(exposure: "private" | "shared" | "link" | "public")
   }
   return { label: "Private", visTone: "clear", tileTone: 0 }
 }
+
+/** Mirrors the API's rule: only text can have sensitive values hidden. */
+export function canRedact(name: string, mime = ""): boolean {
+  return (
+    /^(text\/|application\/(json|xml|javascript|x-sh|csv))/i.test(mime) ||
+    /\.(txt|md|csv|json|env|log|ya?ml|xml|tsx?|jsx?|py|sql|html|css)$/i.test(name)
+  )
+}

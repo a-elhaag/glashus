@@ -145,6 +145,8 @@ export function useAudit() {
   const { user } = useAuth()
   return useQuery({
     queryKey: ["audit", user?.uid],
+    // Slower than files: the log is long and warnings are rare.
+    refetchInterval: 3 * LIVE_MS,
     enabled: Boolean(user),
     queryFn: async () =>
       unwrapApi(await glashusApi.GET("/v1/audit")).events,

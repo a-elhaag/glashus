@@ -13,12 +13,11 @@ const TOC_ITEMS = [
   { id: "s3", label: "Your content" },
   { id: "s4", label: "Acceptable use" },
   { id: "s5", label: "Scanning and blocking" },
-  { id: "s6", label: "AI features" },
-  { id: "s7", label: "Sharing" },
-  { id: "s8", label: "Storage and limits" },
-  { id: "s9", label: "Ending things" },
-  { id: "s10", label: "Disclaimers and liability" },
-  { id: "s11", label: "Law and contact" },
+  { id: "s6", label: "Sharing" },
+  { id: "s7", label: "Storage and limits" },
+  { id: "s8", label: "Ending things" },
+  { id: "s9", label: "Disclaimers and liability" },
+  { id: "s10", label: "Law and contact" },
 ] as const
 
 export default function TermsPage() {
@@ -58,7 +57,7 @@ export default function TermsPage() {
             label="Get started"
             variant="dark"
             size="md"
-            href="Onboarding.dc.html"
+            href="/auth?signup"
           />
         </nav>
       </header>
@@ -158,39 +157,32 @@ export default function TermsPage() {
             content.
           </p>
 
-          <h2 id="s6">6. AI features</h2>
-          <p>
-            AI answers, names and summaries can be wrong. Check anything
-            important against the source file. AI reads your files only with
-            your consent.
-          </p>
-
-          <h2 id="s7">7. Sharing</h2>
+          <h2 id="s6">6. Sharing</h2>
           <p>
             You decide what to share and with whom. You are responsible for links
             you create until they expire or you revoke them.
           </p>
 
-          <h2 id="s8">8. Storage and limits</h2>
+          <h2 id="s7">7. Storage and limits</h2>
           <p>
-            The free plan includes 15 GB. We may limit uploads when you reach
+            The free plan includes 10 GB. We may limit uploads when you reach
             it. [PAID PLANS, IF ANY]
           </p>
 
-          <h2 id="s9">9. Ending things</h2>
+          <h2 id="s8">8. Ending things</h2>
           <p>
             You can delete your account at any time. We may suspend accounts
             that break these terms. [NOTICE PERIOD]
           </p>
 
-          <h2 id="s10">10. Disclaimers and liability</h2>
+          <h2 id="s9">9. Disclaimers and liability</h2>
           <p>
             Glashus is provided as is, without warranties. Keep your own backups
             of anything important. [LIABILITY CAP AND EXCLUSIONS, PER YOUR
             JURISDICTION]
           </p>
 
-          <h2 id="s11">11. Law and contact</h2>
+          <h2 id="s10">10. Law and contact</h2>
           <p>
             These terms are governed by the law of [GOVERNING LAW]. Questions:
             [CONTACT EMAIL].
@@ -265,9 +257,6 @@ export default function TermsPage() {
             </div>
             <div className="col" style={{ gap: 10 }}>
               <span className="xs b">Project</span>
-              <Link href={resolveBoardHref("Kit.dc.html")} className="sm muted">
-                Component kit
-              </Link>
               <Link
                 href={resolveBoardHref("Shortcuts.dc.html")}
                 className="sm muted"
@@ -281,7 +270,7 @@ export default function TermsPage() {
           className="xs muted"
           style={{ margin: "36px 0 0", maxWidth: 760, lineHeight: 1.6 }}
         >
-          Google Cloud, Firebase, Vertex AI and Gemini are trademarks of Google
+          Google Cloud and Firebase are trademarks of Google
           LLC. Glashus is a student project and is not affiliated with or
           endorsed by Google.
         </p>

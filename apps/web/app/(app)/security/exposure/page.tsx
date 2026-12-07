@@ -206,7 +206,7 @@ export default function ExposureMapPage() {
       <main className="main">
         <PageHead
           title="Exposure map"
-          sub="Live relationship graph between your Drive, external share links, and AI access."
+          sub="Live relationship graph between your Drive, and external share links."
           cta="All shares"
           ctaIcon="link"
           ctaHref="/sharing"

@@ -56,8 +56,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   const signOutUser = React.useCallback(async () => {
     if (!isFirebaseConfigured) return
+    // signOut removes Firebase's stored token. The rest of this browser's
+    // storage goes too, and a full load drops everything held in memory.
     await signOut(getFirebaseAuth())
     queryClient.clear()
+    localStorage.clear()
+    sessionStorage.clear()
+    window.location.replace("/auth")
   }, [queryClient])
 
   return (

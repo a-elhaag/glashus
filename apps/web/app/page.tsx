@@ -19,9 +19,10 @@ const FEATURE_GROUPS = [
     heading: "Secure base",
     items: [
       { title: "Core drive", desc: "Upload, folders, preview, search" },
+      { title: "Drag and drop", desc: "Upload, move and trash by dragging" },
       {
         title: "Quarantine scan",
-        desc: "Every file is checked before it lands",
+        desc: "ClamAV virus scan before a file lands",
       },
       { title: "Audit log", desc: "Who did what, and when" },
       { title: "Version history", desc: "Restore any earlier version" },
@@ -38,7 +39,8 @@ const FEATURE_GROUPS = [
         title: "Secret and PII scanner",
         desc: "IDs, bank numbers, API keys",
       },
-      { title: "Redact and block", desc: "Share a clean copy instead" },
+      { title: "Hide secrets", desc: "Share text files with values masked" },
+      { title: "Live alerts", desc: "Virus and security warnings as they happen" },
       { title: "Exposure map", desc: "Files, people, links" },
       { title: "Canary files", desc: "Bait that reports snooping" },
       { title: "Mass-change alerts", desc: "Catch bulk deletes early" },
@@ -103,7 +105,7 @@ export default function LandingPage() {
             label="Get started"
             variant="dark"
             size="md"
-            href="Onboarding.dc.html"
+            href="/auth?signup"
           />
         </nav>
       </header>
@@ -124,15 +126,15 @@ export default function LandingPage() {
               Your drive shows your files. Glashus shows who can see them
             </h1>
             <p className="lead">
-              Every upload is scanned and every link has an end date. One screen
-              shows what is exposed, and one click fixes it.
+              Every upload is checked for viruses and every link has an end date.
+            One screen shows what is exposed, and one click fixes it.
             </p>
             <div className="row wrap" style={{ gap: 12 }}>
               <Button
                 label="Create your drive"
                 variant="primary"
                 size="lg"
-                href="Onboarding.dc.html"
+                href="/auth?signup"
               />
               <Button
                 label="See the features"
@@ -264,9 +266,9 @@ export default function LandingPage() {
               It reads the file before the link exists
             </h2>
             <p className="lead" style={{ fontSize: 16 }}>
-              Deterministic detectors find IDs, bank numbers and API keys. You
-              choose a redacted copy or the original, and the link always has an
-              end.
+              Deterministic detectors find IDs, bank numbers and API keys. For
+              text files you can share a copy with them hidden, and the link
+              always has an end.
             </p>
             <ul
               style={{
@@ -285,7 +287,7 @@ export default function LandingPage() {
                 <span style={{ color: "var(--accent)", marginTop: 2 }}>
                   <Icon glyph="check" size={16} />
                 </span>
-                <span>Pattern and checksum matching, not AI guesses</span>
+                <span>Pattern and checksum matching, not guesses</span>
               </li>
               <li
                 className="row sm"
@@ -294,7 +296,7 @@ export default function LandingPage() {
                 <span style={{ color: "var(--accent)", marginTop: 2 }}>
                   <Icon glyph="check" size={16} />
                 </span>
-                <span>Expiry, download cap and PIN on every link</span>
+                <span>Expiry, download cap and optional PIN on links</span>
               </li>
               <li
                 className="row sm"
@@ -587,7 +589,7 @@ export default function LandingPage() {
             label="Create your drive"
             variant="primary"
             size="lg"
-            href="Onboarding.dc.html"
+            href="/auth?signup"
           />
         </div>
       </section>
@@ -662,9 +664,6 @@ export default function LandingPage() {
             </div>
             <div className="col" style={{ gap: 10 }}>
               <span className="xs b">Project</span>
-              <Link href={resolveBoardHref("Kit.dc.html")} className="sm muted">
-                Component kit
-              </Link>
               <Link
                 href={resolveBoardHref("Shortcuts.dc.html")}
                 className="sm muted"
