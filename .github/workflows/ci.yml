@@ -31,8 +31,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build shared schema
-        run: pnpm --filter @workspace/schema build
+      - name: Build shared packages
+        run: pnpm --filter @workspace/schema --filter @workspace/crypto build
 
       - name: Run API tests
         run: pnpm --filter @workspace/api test
