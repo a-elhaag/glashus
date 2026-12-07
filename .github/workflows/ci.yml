@@ -118,7 +118,6 @@ jobs:
             --source=services/functions \
             --entry-point=deliveryCleanup \
             --trigger-http \
-            --no-allow-unauthenticated \
             --service-account=glashus-delivery-cleanup@glashus-dev.iam.gserviceaccount.com \
             --memory=256Mi \
             --max-instances=3 \
