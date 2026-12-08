@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import {
   createUserWithEmailAndPassword,
   getAdditionalUserInfo,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -156,6 +157,11 @@ export default function AuthPage() {
         const cleanName = name.trim()
         if (cleanName) {
           await updateProfile(cred.user, { displayName: cleanName })
+        }
+        try {
+          await sendEmailVerification(cred.user)
+        } catch {
+          // Non-fatal if Firebase verification email is rate-limited or fails
         }
         await glashusApi.GET("/v1/me")
         if (cleanName) {
