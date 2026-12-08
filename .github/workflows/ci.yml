@@ -5,6 +5,11 @@ on:
     branches: [main]
   push:
     branches: [main]
+    # A push that changes only documents does not test or redeploy.
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "design/**"
 
 concurrency:
   group: ci-${{ github.ref }}

@@ -15,6 +15,18 @@ Glashus is an exposure-aware personal cloud drive built on Google Cloud and Fire
 
 AI features live on the `ai-features` branch and are not part of `main`.
 
+## Team
+
+Cloud Computing (SET 472), Egyptian Chinese University
+
+| Name | Student ID |
+| --- | --- |
+| Anas Ahmed | 192200122 |
+| Sohaila Tamer | 192200251 |
+| Youstina Adel | 192200148 |
+| Farida Hassan | 192200221 |
+| Ruba Tarek | 192200243 |
+
 ## Docs
 
 - Product, architecture, security, data model, and costs: [`docs/glashus-project-docs.md`](docs/glashus-project-docs.md)
