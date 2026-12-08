@@ -1,8 +1,9 @@
 # Scanner
 
 Checks a file for malware with ClamAV, then for sensitive data with Sensitive
-Data Protection. This version scans a local file; the Eventarc trigger (#29)
-comes later.
+Data Protection. On Cloud Run it runs as `glashus-scanner` (`serve`) and is
+called by Eventarc when a file arrives in the quarantine bucket. The commands
+below check a local file.
 
 ## Run
 
@@ -108,5 +109,5 @@ is covered by `selftest`.
   large number of them may exceed Firestore's request size limit.
 - The API also writes `files/{fileId}/findings` with its own pattern scanner
   (`services/api/src/core/scanner.ts`). One of the two should own them.
-- The mirror bucket, its permissions and the update schedule need an `infra`
-  issue. The Cloud Storage path has not run against a real bucket yet.
+- The mirror bucket (`glashus-dev-clamav-db`) is filled by the
+  `glashus-scanner-update-mirror` Cloud Run job.

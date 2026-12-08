@@ -16,50 +16,71 @@ export const metadata: Metadata = {
 
 const FEATURE_GROUPS = [
   {
-    heading: "Secure base",
+    heading: "Your files",
     items: [
-      { title: "Core drive", desc: "Upload, folders, preview, search" },
-      { title: "Drag and drop", desc: "Upload, move and trash by dragging" },
+      { title: "Drive and folders", desc: "Drag to upload, move and trash" },
       {
-        title: "Quarantine scan",
-        desc: "ClamAV virus scan before a file lands",
+        title: "File viewer",
+        desc: "PDF with search, Office files, images, video",
       },
-      { title: "Audit log", desc: "Who did what, and when" },
-      { title: "Version history", desc: "Restore any earlier version" },
-      { title: "Auto-delete", desc: "Trash with self-destruct timers" },
-      { title: "Export everything", desc: "Leave with all of it" },
+      { title: "Search", desc: "Find files by name or type" },
+      { title: "Version history", desc: "Restore an earlier version" },
+      { title: "Trash", desc: "Deletes itself after 30 days" },
+      { title: "Export everything", desc: "Download your data as a ZIP" },
     ],
   },
   {
-    heading: "Exposure control",
+    heading: "Sharing",
     items: [
-      { title: "Share dashboard", desc: "Every link in one table" },
-      { title: "Expiring links", desc: "PIN and download cap" },
+      { title: "Expiring links", desc: "End date, PIN and download limit" },
       {
-        title: "Secret and PII scanner",
-        desc: "IDs, bank numbers, API keys",
+        title: "Share dashboard",
+        desc: "Every link in one table, with revoke",
       },
-      { title: "Hide secrets", desc: "Share text files with values masked" },
-      { title: "Live alerts", desc: "Virus and security warnings as they happen" },
-      { title: "Exposure map", desc: "Files, people, links" },
-      { title: "Canary files", desc: "Bait that reports snooping" },
-      { title: "Mass-change alerts", desc: "Catch bulk deletes early" },
+      {
+        title: "Redacted copy",
+        desc: "Text files with sensitive values hidden",
+      },
+      { title: "Shared with me", desc: "Files other people send you" },
+      { title: "Exposure score and map", desc: "See what is open right now" },
     ],
   },
+  {
+    heading: "Security",
+    items: [
+      { title: "Virus scan", desc: "Every upload is quarantined and checked" },
+      {
+        title: "Sensitive data check",
+        desc: "IDs, bank numbers and keys in text files",
+      },
+      { title: "Encrypted storage", desc: "A separate data key for each user" },
+      { title: "Canary files", desc: "Bait that tells you when it is opened" },
+      { title: "Live alerts", desc: "Viruses, canaries and mass changes" },
+      { title: "Activity log", desc: "Who did what, and when" },
+    ],
+  },
+] as const
+
+const TEAM = [
+  { name: "Anas Ahmed", id: "192200122" },
+  { name: "Sohaila Tamer", id: "192200251" },
+  { name: "Youstina Adel", id: "192200148" },
+  { name: "Farida Hassan", id: "192200221" },
+  { name: "Ruba Tarek", id: "192200243" },
 ] as const
 
 const FAQS = [
   {
     q: "What happens when a link expires?",
-    a: "The signed URL stops working and the link page shows an expired notice. The file itself is untouched.",
+    a: "The link stops working. The file itself is untouched.",
   },
   {
-    q: "What if the scanner gets it wrong?",
-    a: "You can mark a finding as safe, or scan again. Nothing is deleted without a click, and every fix has an undo.",
+    q: "Which files are checked for sensitive data?",
+    a: "Text files up to 10 MB, such as TXT, CSV, JSON and ENV. Every file is checked for viruses, but PDF, Office files and images are not read for sensitive data.",
   },
   {
     q: "Is this a real product?",
-    a: "It is a university Cloud Computing project built to production patterns.",
+    a: "It is a university Cloud Computing project, running on Google Cloud.",
   },
 ] as const
 
@@ -95,6 +116,9 @@ export default function LandingPage() {
           >
             FAQ
           </Link>
+          <Link href="#team" className="btn btn-md btn-ghost">
+            Team
+          </Link>
           <Button
             label="Sign in"
             variant="ghost"
@@ -126,8 +150,8 @@ export default function LandingPage() {
               Your drive shows your files. Glashus shows who can see them
             </h1>
             <p className="lead">
-              Every upload is checked for viruses and every link has an end date.
-            One screen shows what is exposed, and one click fixes it.
+              Every upload is checked for viruses and every link has an end
+              date. One screen shows what is exposed, and one click fixes it.
             </p>
             <div className="row wrap" style={{ gap: 12 }}>
               <Button
@@ -196,8 +220,8 @@ export default function LandingPage() {
                       borderTop: "1px solid rgba(17,17,17,0.05)",
                     }}
                   >
-                    <FileTile ext="PDF" tone={2} size={32} />
-                    <span className="sm m ell grow">tax-return-2025.pdf</span>
+                    <FileTile ext="CSV" tone={2} size={32} />
+                    <span className="sm m ell grow">payroll-2026.csv</span>
                     <span className="xs" style={{ color: "var(--accent)" }}>
                       ID, IBAN
                     </span>
@@ -266,9 +290,8 @@ export default function LandingPage() {
               It reads the file before the link exists
             </h2>
             <p className="lead" style={{ fontSize: 16 }}>
-              Deterministic detectors find IDs, bank numbers and API keys. For
-              text files you can share a copy with them hidden, and the link
-              always has an end.
+              Text files are read for IDs, bank numbers and API keys. You can
+              share a copy with them hidden, with an end date on the link.
             </p>
             <ul
               style={{
@@ -287,7 +310,7 @@ export default function LandingPage() {
                 <span style={{ color: "var(--accent)", marginTop: 2 }}>
                   <Icon glyph="check" size={16} />
                 </span>
-                <span>Pattern and checksum matching, not guesses</span>
+                <span>Google Sensitive Data Protection finds the values</span>
               </li>
               <li
                 className="row sm"
@@ -305,7 +328,7 @@ export default function LandingPage() {
                 <span style={{ color: "var(--accent)", marginTop: 2 }}>
                   <Icon glyph="check" size={16} />
                 </span>
-                <span>The original never leaves your drive</span>
+                <span>A redacted copy leaves your original unchanged</span>
               </li>
             </ul>
           </div>
@@ -316,9 +339,9 @@ export default function LandingPage() {
               style={{ borderRadius: 22, padding: 22, gap: 14 }}
             >
               <div className="row" style={{ gap: 12 }}>
-                <FileTile ext="PDF" tone={2} size={40} />
+                <FileTile ext="CSV" tone={2} size={40} />
                 <div className="col" style={{ gap: 1 }}>
-                  <span className="m">Share tax-return-2025.pdf</span>
+                  <span className="m">Share payroll-2026.csv</span>
                   <span className="xs muted">
                     Checked before the link exists
                   </span>
@@ -490,7 +513,7 @@ export default function LandingPage() {
                   fontSize="11"
                   fill="#2E2E2E"
                 >
-                  tax-return.pdf
+                  payroll.csv
                 </text>
                 <text
                   x="330"
@@ -570,6 +593,34 @@ export default function LandingPage() {
             ))}
           </div>
         </div>
+      </section>
+
+      <section id="team" className="lwrap lsec">
+        <div className="col" style={{ gap: 8, marginBottom: 28 }}>
+          <h2 className="lh2" style={{ fontSize: 34 }}>
+            The team
+          </h2>
+          <p className="lead" style={{ fontSize: 16 }}>
+            Cloud Computing (SET 472), Egyptian Chinese University
+          </p>
+        </div>
+        <ul
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+            gap: 16,
+            listStyle: "none",
+            margin: 0,
+            padding: 0,
+          }}
+        >
+          {TEAM.map((member) => (
+            <li key={member.id} className="col card glass" style={{ gap: 2 }}>
+              <span className="sm m">{member.name}</span>
+              <span className="xs muted mono">{member.id}</span>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section className="lwrap" style={{ paddingBottom: 88 }}>

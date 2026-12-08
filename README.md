@@ -2,7 +2,18 @@
 
 > Drive shows you your files. Glashus shows who can see them.
 
-Glashus is an exposure-aware personal cloud drive built on Google Cloud and Firebase. Uploads land in a private quarantine bucket, pass through malware and PII/secret scanning before entering encrypted storage, and surface sharing links, exposure scores, and consented AI access in one place.
+Glashus is an exposure-aware personal cloud drive built on Google Cloud and Firebase. Uploads land in a private quarantine bucket and are scanned before they enter encrypted storage. The app shows who can see each file.
+
+## Features
+
+- Upload by drag and drop, folders, search, trash and version history, with a 10 GB quota per user
+- Virus scan on every upload (ClamAV), with live status, alerts and a notifications page
+- Sensitive data check (Sensitive Data Protection) for text files up to 10 MB: IBANs, card numbers, national IDs, keys and passwords. PDF, Office files and images are not inspected
+- Share links with expiry, download limit and PIN; redacted copies for text files; one page to revoke them
+- Built-in PDF viewer with search, text selection, zoom and full screen; Office files are converted to PDF
+- Canary files, activity log and exposure score
+
+AI features live on the `ai-features` branch and are not part of `main`.
 
 ## Docs
 
@@ -19,7 +30,10 @@ Glashus is an exposure-aware personal cloud drive built on Google Cloud and Fire
 - `packages/sdk` — Typed `openapi-fetch` client generated from `services/api/openapi.json` (`@workspace/sdk`)
 - `packages/crypto` — Cloud KMS envelope encryption and chunking/hashing helpers (`@workspace/crypto`)
 - `services/api` — Hono + `@hono/zod-openapi` API (`@workspace/api`) with Firebase JWT middleware and ownership helpers
-- `services/scanner`, `services/jobs` — ClamAV + DLP scanner container and scheduled version-cleanup job (`services/preview` planned)
+- `services/scanner` — ClamAV and Sensitive Data Protection worker, started by Eventarc ([README](services/scanner/README.md))
+- `services/preview` — LibreOffice Office-to-PDF converter ([README](services/preview/README.md))
+- `services/functions` — `delivery-cleanup` Cloud Function that deletes expired download copies
+- `services/jobs` — Cleanup jobs for trash, old versions and unused chunks, run nightly as the `glashus-cleanup` Cloud Run job (deployed by hand, started by Cloud Scheduler)
 - `infra/` — Terraform configuration for GCP APIs, storage, Firestore, KMS, IAM, and Artifact Registry
 - `firestore.rules`, `firestore.indexes.json`, `firebase.json`, `.firebaserc` — Firebase Auth & Firestore security config
 
@@ -28,10 +42,10 @@ Glashus is an exposure-aware personal cloud drive built on Google Cloud and Fire
 Provisioned in `us-central1`:
 
 - **Project:** `glashus-dev` (Billing enabled; 15 GCP/Firebase APIs active)
-- **Storage:** Private buckets `glashus-dev-quarantine` and `glashus-dev-clean` (UBLA, Public Access Prevention enforced, CSEK restricted, 7-day soft delete, lifecycle cleanup rules, local dev CORS)
+- **Storage:** Private buckets `glashus-dev-quarantine`, `glashus-dev-clean`, `glashus-dev-delivery` (short-lived download copies) and `glashus-dev-clamav-db` (virus signatures)
 - **Firestore:** `(default)` Native Standard database in `us-central1` with owner-only read rules and client writes denied (`firestore.rules`)
 - **Cloud KMS:** Key ring `glashus-dev` and symmetric software key `master-kek`
-- **IAM:** Least-privilege service accounts `glashus-api` and `glashus-scanner` (no human IAM bindings on `master-kek`)
+- **IAM:** Least-privilege service accounts `glashus-api`, `glashus-scanner`, `glashus-delivery-cleanup`, `glashus-jobs` and `glashus-scheduler`; `glashus-web` and `glashus-preview` have no roles (no human IAM bindings on `master-kek`)
 - **Artifact Registry:** Docker repo `us-central1-docker.pkg.dev/glashus-dev/glashus`
 - **Firebase Auth:** Web app `glashus-web` with Email/Password and Google Sign-In enabled
 
@@ -88,7 +102,11 @@ Provisioned in `us-central1`:
 
 ### Automatic deployment
 
-A push to `main` runs CI. If it passes, GitHub Actions builds `api`, `scanner`, `preview` and `web` and deploys them to Cloud Run (`.github/workflows/ci.yml`). It signs in with Workload Identity Federation, so no key is stored in GitHub. One-time setup: `bash scripts/setup-github-deploy.sh`.
+A push to `main` runs lint, typecheck, tests and build (`.github/workflows/ci.yml`). If they pass, GitHub Actions deploys `glashus-api`, `glashus-web` and the `delivery-cleanup` function. It signs in with Workload Identity Federation, so no service account key is stored in GitHub.
+
+The workflow needs the repository secrets `WIF_PROVIDER` and `WIF_SERVICE_ACCOUNT`, and the repository variables `NEXT_PUBLIC_*` (see `apps/web/.env.example`).
+
+`glashus-scanner` and `glashus-preview` are deployed by hand, using their Dockerfiles from the repository root.
 
 ## Monthly Cost Estimate (`glashus-dev`, Free-Tier Optimized)
 
@@ -102,5 +120,3 @@ A push to `main` runs CI. If it passes, GitHub Actions builds `api`, `scanner`, 
 | **Cloud KMS** (`master-kek`) | 1 active symmetric key version | **$0.06** | `$0.06/month` per active key version (no free tier). |
 | **Cloud DLP & Cloud Monitoring** | Light demo scans + 1 uptime alert | **~$0.00–$0.50** | Pay-per-GB inspected (DLP); basic Monitoring metrics/uptime are free. |
 | **Total** | | **~$0.06–$0.56 / month** | Delete `glashus-dev` resources after grading to return to `$0.00`. |
-- **Web (`apps/web`):** Deployed to Vercel (`NEXT_PUBLIC_API_URL=https://glashus-api-ltvmbprniq-uc.a.run.app`).
-- **Scanner (`services/scanner`):** Build with `docker build -f services/scanner/Dockerfile -t glashus-scanner .` and run with `CLAMAV_DB_BUCKET=glashus-dev-clamav-db`.
