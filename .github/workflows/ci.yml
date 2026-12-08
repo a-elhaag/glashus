@@ -8,6 +8,7 @@ on:
     # A push that changes only documents does not test or redeploy.
     paths-ignore:
       - "**.md"
+      - "**.pdf"
       - "docs/**"
       - "design/**"
 
