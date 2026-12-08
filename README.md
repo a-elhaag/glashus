@@ -132,3 +132,21 @@ The workflow needs the repository secrets `WIF_PROVIDER` and `WIF_SERVICE_ACCOUN
 | **Cloud KMS** (`master-kek`) | 1 active symmetric key version | **$0.06** | `$0.06/month` per active key version (no free tier). |
 | **Cloud DLP & Cloud Monitoring** | Light demo scans + 1 uptime alert | **~$0.00–$0.50** | Pay-per-GB inspected (DLP); basic Monitoring metrics/uptime are free. |
 | **Total** | | **~$0.06–$0.56 / month** | Delete `glashus-dev` resources after grading to return to `$0.00`. |
+
+### Projected Cost at 1,000 Active Users (`us-central1`)
+
+Assumptions: 1,000 active users, 1 GB storage/user (1 TB total), 50 uploads/user/month (2.5 GB text inspected by DLP), and 1 GB download egress/user/month (1 TB egress).
+
+| Service | Assumed Monthly Usage (1,000 Users) | Estimated Cost / Month |
+|---|---|---|
+| **Cloud Storage** (`clean`, `quarantine`, `delivery`, `clamav-db`) | ~1,002 GB Standard (`$0.020/GB` after 5 GB free) | **~$19.94** |
+| **Cloud Run** (`web`, `api`, `scanner`, `preview`) | ~1M requests, ~100k vCPU-s | **$0.00 – $5.00** |
+| **Cloud Functions 2nd Gen** (`delivery-cleanup`) | ~500k invocations (< 2M/mo free tier) | **$0.00** |
+| **Cloud Tasks & Eventarc** | ~500k tasks + ~50k events (within free tiers) | **$0.00** |
+| **Firestore** | ~3M reads (~1.5M above 50k/day free), ~300k writes | **~$0.90** |
+| **Cloud DLP** | ~2.5 GB/mo text files inspected | **~$2.50 – $7.50** |
+| **Cloud KMS** (`master-kek`) | 1 active key (`$0.06`) + ~550k crypto ops (`$0.03/10k`) | **~$1.71** |
+| **Firebase Authentication** | 1,000 MAU (< 50,000 MAU free tier) | **$0.00** |
+| **Network Egress (Downloads)** | 1 TB outbound to internet (~`$0.12/GB` after free tier) | **~$108.00 – $120.00** |
+| **Total (excluding heavy egress)** | | **~$25 – $35 / month** *(`~$0.03/user`)* |
+| **Total (including 1 TB egress)** | | **~$133 – $155 / month** *(`~$0.14/user`)* |
